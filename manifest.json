@@ -7,15 +7,15 @@
   "long_description": "Local MCP server for a running Archicad 25-30 instance.\n\nBundles a catalogue of 848 Tapir add-on commands and 73 built-in JSON API commands, each with a full JSON Schema, plus 1252 native menu actions. The model searches the catalogue, reads the exact schema of a command, then runs it.\n\nIncludes 12 curated tools for everyday work (model summary, quantities, model checks, walls, columns, slabs, IFC export, publishing), dry-run with parameter validation, a change journal and undo through Archicad's own undo stack.\n\nSafety modes: read-only, confirm-writes (default), full. Commands that change the project require confirm=true, destructive commands always do.\n\nProject names, paths and model data are sent to the MCP client. Requires Archicad running on this machine; writing to the model also requires the free Tapir add-on.",
   "author": {
     "name": "archicad-mcp-hub contributors",
-    "url": "https://github.com/your-org/archicad-mcp-hub"
+    "url": "https://github.com/privne-sketch/archicad-mcp-hub"
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/your-org/archicad-mcp-hub.git"
+    "url": "https://github.com/privne-sketch/archicad-mcp-hub.git"
   },
-  "homepage": "https://github.com/your-org/archicad-mcp-hub",
-  "documentation": "https://github.com/your-org/archicad-mcp-hub#readme",
-  "support": "https://github.com/your-org/archicad-mcp-hub/issues",
+  "homepage": "https://github.com/privne-sketch/archicad-mcp-hub",
+  "documentation": "https://github.com/privne-sketch/archicad-mcp-hub#readme",
+  "support": "https://github.com/privne-sketch/archicad-mcp-hub/issues",
   "license": "MIT",
   "keywords": ["archicad", "bim", "tapir", "aec", "openbim", "mcp", "codex", "chatgpt"],
   "server": {

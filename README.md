@@ -1,5 +1,9 @@
 # archicad-mcp-hub
 
+[![License: MIT](https://img.shields.io/badge/License-MIT-4c9f70.svg)](LICENSE)
+[![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776ab.svg)](pyproject.toml)
+[![MCP](https://img.shields.io/badge/MCP-stdio%20%7C%20streamable--http-8a6ef6.svg)](https://modelcontextprotocol.io)
+
 MCP-сервер, который отдаёт ИИ-агенту **всё, что умеет Archicad**: 848 команд надстройки Tapir,
 73 встроенные команды JSON API и 1252 действия нативных меню — одним набором инструментов.
 Работает с **Codex**, **ChatGPT desktop**, Claude Desktop, Cursor, VS Code, Windsurf и Gemini
@@ -25,8 +29,8 @@ Archicad 25–30  ◄── надстройка Tapir (848 команд) + вс
 
 `archicad-mcp-hub` собирает всё в одном месте:
 
-| |archicad-mcp-hub|SzamosiMate/tapir-archicad-MCP|joacos/archicad-mcp|
-|---|---|---|---|
+| | archicad-mcp-hub | SzamosiMate/tapir-archicad-MCP | joacos/archicad-mcp |
+| --- | --- | --- | --- |
 | Команд всего | **921 + 1252 меню** | 853 | ~250 |
 | Полные JSON-схемы параметров | да (вход и выход) | да | частично |
 | Поиск по каталогу | да | да | да |
@@ -45,7 +49,7 @@ Archicad 25–30  ◄── надстройка Tapir (848 команд) + вс
 (`TapirInstaller_Win.exe` или `TapirInstaller_Mac.zip`, затем перезапустить Archicad).
 
 ```bash
-git clone <this-repo> archicad-mcp-hub
+git clone https://github.com/privne-sketch/archicad-mcp-hub.git archicad-mcp-hub
 cd archicad-mcp-hub
 pip install -e .
 
@@ -92,7 +96,7 @@ python -m archicad_mcp_hub setup all        # все сразу
 ### Другой компьютер без git
 
 ```bash
-uvx --from git+https://github.com/your-org/archicad-mcp-hub archicad-hub
+uvx --from git+https://github.com/privne-sketch/archicad-mcp-hub archicad-hub
 ```
 
 ---
