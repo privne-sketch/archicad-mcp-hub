@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "archicad": {
+      "command": "python",
+      "args": ["-m", "archicad_mcp_hub"],
+      "env": { "ARCHICAD_MCP_MODE": "confirm-writes" }
+    }
+  }
+}

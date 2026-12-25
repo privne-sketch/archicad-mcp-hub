@@ -1,0 +1,16 @@
+# Codex CLI, Codex IDE extension and the ChatGPT desktop app share this file:
+#   Windows: %USERPROFILE%\.codex\config.toml
+#   macOS:   ~/.codex/config.toml
+#
+# `python -m archicad_mcp_hub setup codex` writes this block for you,
+# with absolute paths taken from your machine.
+
+[mcp_servers.archicad]
+command = "C:\\Users\\you\\AppData\\Local\\Programs\\Python\\Python312\\python.exe"
+args = ["-m", "archicad_mcp_hub"]
+startup_timeout_sec = 30
+tool_timeout_sec = 180
+
+[mcp_servers.archicad.env]
+ARCHICAD_MCP_MODE = "confirm-writes"
+ARCHICAD_TIMEOUT = "180"

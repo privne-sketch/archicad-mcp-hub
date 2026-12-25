@@ -1,0 +1,50 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "archicad-mcp-hub"
+version = "1.0.0"
+description = "MCP server for Archicad: every Tapir command, every JSON API command and every menu action, from Codex, ChatGPT, Claude or Cursor."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "archicad-mcp-hub contributors" }]
+keywords = ["archicad", "bim", "mcp", "ai", "tapir", "graphisoft", "codex", "chatgpt"]
+classifiers = [
+  "Development Status :: 5 - Production/Stable",
+  "Intended Audience :: End Users/Desktop",
+  "License :: OSI Approved :: MIT License",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Topic :: Scientific/Engineering :: Visualization",
+]
+dependencies = ["mcp>=1.2"]
+
+[project.urls]
+Homepage = "https://github.com/your-org/archicad-mcp-hub"
+Documentation = "https://github.com/your-org/archicad-mcp-hub#readme"
+
+[project.scripts]
+archicad-hub = "archicad_mcp_hub.__main__:main"
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "pytest-asyncio>=0.23", "ruff>=0.6"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/archicad_mcp_hub"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src", "scripts", "docs", "tests", "README.md", "LICENSE"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+
+[tool.ruff]
+line-length = 110
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+ignore = ["E501"]

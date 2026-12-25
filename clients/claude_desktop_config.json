@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "archicad": {
+      "command": "C:\\Users\\you\\AppData\\Local\\Programs\\Python\\Python312\\python.exe",
+      "args": ["-m", "archicad_mcp_hub"],
+      "env": {
+        "ARCHICAD_MCP_MODE": "confirm-writes",
+        "ARCHICAD_TIMEOUT": "180"
+      }
+    }
+  }
+}
