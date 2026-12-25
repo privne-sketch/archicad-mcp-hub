@@ -291,6 +291,7 @@ class SimArchicad:
                 "composite": composite["name"] if composite else None,
                 "compositeGuid": composite["attributeId"]["guid"] if composite else None,
                 "referenceLineLocation": item.get("referenceLineLocation", "Center"),
+                "floorIndex": item.get("floorIndex", 0),
                 "length": round(length, 6),
                 "thickness": composite["totalThickness"] if composite else item.get("thickness"),
             })
@@ -298,6 +299,7 @@ class SimArchicad:
         return {"createdElements": created}
 
     def details(self, p: dict) -> dict:
+        """Everything the element knows, under the names the real API uses."""
         wanted = {(e.get("elementId") or {}).get("guid") for e in p.get("elements") or []}
         out = []
         for kind, pool in (("Wall", self.walls), ("Slab", self.slabs),
@@ -306,11 +308,12 @@ class SimArchicad:
                 if wanted and element["guid"] not in wanted:
                     continue
                 data = {"elementId": {"guid": element["guid"]}, "type": kind,
-                        "floorIndex": 0, "layerIndex": 1}
-                data.update({k: v for k, v in element.items()
-                             if k in ("length", "area", "height", "level", "name",
-                                      "structureType", "composite", "thickness",
-                                      "numberStr", "width")})
+                        "floorIndex": element.get("floorIndex", 0), "layerIndex": 1}
+                data.update({k: v for k, v in element.items() if k != "guid"})
+                if kind == "Wall":
+                    data.setdefault("begCoordinate", element.get("beg"))
+                    data.setdefault("endCoordinate", element.get("end"))
+                    data.setdefault("compositeName", element.get("composite"))
                 out.append({"success": True, "data": data})
         return {"elements": out}
 
@@ -417,6 +420,7 @@ class SimArchicad:
             area = abs(_polygon_area(polygon))
             guid = str(uuid.uuid4())
             self.zones.append({"guid": guid, "name": name, "numberStr": number,
-                               "area": area, "height": item.get("height")})
+                               "area": area, "height": item.get("height"),
+                               "polygon": polygon})
             created.append({"elementId": {"guid": guid}})
         return {"createdElements": created}

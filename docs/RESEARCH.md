@@ -188,12 +188,12 @@ pydantic, единый `unified_api` (`official/` + `tapir/`).
 | Задача | Кто делал это лучше | Что реализовано в archicad-mcp-hub |
 |---|---|---|
 | Полный каталог команд со схемами | Tapir + SzamosiMate | 921 команда, схемы самодостаточны, поиск по 4 полям |
-| Компактный набор инструментов | SzamosiMate (5) + joacos (30) | 21 инструмент: 4 discovery + 3 generic + 12 curated + 2 служебных |
+| Компактный набор инструментов | SzamosiMate (5) + joacos (30) | 32 инструмента: 4 discovery + 3 generic + 14 curated + 9 desktop + 2 плановых |
 | Нативные меню | SzamosiMate | 1252 действия, поиск и запуск по стабильному id |
 | Dry-run и журнал | joacos | dry-run с валидацией по схеме, JSONL-журнал, undo через меню 769 |
 | Режимы безопасности | joacos (read-only) | read-only / confirm-writes / full + обязательное подтверждение деструктива |
 | Установка клиентов | Qubydata (только Claude) | Codex, ChatGPT, Claude, Cursor, VS Code, Windsurf, Gemini одной командой |
-| Тесты | t3lab | 50 тестов, фейковый Archicad, проверка реального MCP-handshake |
+| Тесты | t3lab | 102 теста, фейковый Archicad, проверка реального MCP-handshake |
 
 Чего не стал делать намеренно:
 

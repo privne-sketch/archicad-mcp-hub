@@ -233,6 +233,7 @@ def build_shell(sim: SimArchicad) -> dict:
         "params": {"wallsData": [{
             "begCoordinate": {"x": a, "y": b, "z": 0}, "endCoordinate": {"x": c, "y": d, "z": 0},
             "height": 0.6, "thickness": 0.100, "structureType": "Basic",
+            "floorIndex": -1,  # below the ground floor: not part of its plan
             "buildingMaterialId": {"attributeId": {"guid": by_name["Пенополистирол 100"]}},
         } for a, b, c, d in beam_ring]},
         "confirm": True}))
@@ -283,6 +284,7 @@ def build_shell(sim: SimArchicad) -> dict:
         "params": {"wallsData": [{
             "begCoordinate": {"x": a, "y": b, "z": 0}, "endCoordinate": {"x": c, "y": d, "z": 0},
             "height": PARAPET_H, "thickness": PARAPET_T, "structureType": "Basic",
+            "floorIndex": 1,   # the roof storey: its own plan, not this one
             "buildingMaterialId": {"attributeId": {"guid": by_name["Бетон полированный"]}},
         } for a, b, c, d in beam_ring]},
         "confirm": True}))
@@ -545,15 +547,23 @@ def plan_spec() -> dict:
 
 
 def export_plan_sheets() -> None:
-    """Draw the plan as a sheet: PDF for printing, JPG for a chat, SVG for the repo."""
-    spec = plan_spec()
-    read = server.archicad_plan_read(plan=spec, as_markdown=True)
+    """Read the plan back from the model, then draw it: PDF, JPG, SVG."""
+    try:  # the real path: zones and walls come out of the model that was just built
+        read = server.archicad_plan_read(port=int(os.environ["ARCHICAD_MCP_PORT"]),
+                                         as_markdown=True)
+        spec, origin = read["plan"], "из модели"
+        spec["subtitle"] = "планировка, построенная агентом: 11 помещений, 178,35 м²"
+        spec["notes"] = NOTES          # the model has the geometry, the brief has the words
+    except Exception as exc:  # no model at hand: fall back to the layout data
+        spec, origin = plan_spec(), f"из описания ({exc})"
     totals = next((line for line in read["markdown"].splitlines()
                    if line.startswith("Итого")), "")
-    print(f"\n  Разбор плана: {totals} · стен {read['summary']['wallLength']} м")
+    print(f"\n  Разбор плана ({origin}): {totals} · "
+          f"стен {read['summary']['wallLength']} м")
     for output, path in (("pdf", "docs/house_plan.pdf"), ("jpg", "docs/house_plan.jpg")):
         try:
             result = server.archicad_plan_draw(plan=spec, output=output, path=path,
+                                               title="Индивидуальный жилой дом · 20 × 10 м",
                                                paper="A3", dpi=200)
             size = f"{result['pixels'][0]}×{result['pixels'][1]} px" if result["pixels"] else "вектор"
             print(f"  Лист {output.upper()}: {path} · {size} · "
