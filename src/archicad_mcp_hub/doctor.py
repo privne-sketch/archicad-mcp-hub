@@ -86,9 +86,12 @@ def run() -> dict:
         "warn",
     ))
 
+    failed = [r for r in results if r["status"] == "fail"]
+    warnings = [r for r in results if r["status"] == "warn"]
     return {
-        "ok": all(r["status"] == "ok" for r in results),
+        "ok": not failed,
+        "warnings": len(warnings),
         "results": results,
         "next": "Run `archicad-hub setup all` to register the server with Codex, ChatGPT and Claude."
-        if not configured else "Nothing to do.",
+        if not configured else "Ready: start the server with `archicad-hub`.",
     }
