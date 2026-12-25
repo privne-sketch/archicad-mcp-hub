@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1060" height="850" viewBox="0 0 1060 850" font-family="DejaVu Sans, Segoe UI, sans-serif">
+<rect width="1060" height="850" fill="#ffffff"/>
+<text x="70" y="52" font-size="26" font-weight="bold" fill="#1a1a1a">Многослойная стена по оси А · 7,5 м</text>
+<text x="70" y="80" font-size="14" fill="#666">задача для агента: 20 + 360 + 100 + 30 = 510 мм</text>
+<text x="70" y="132" font-size="15" font-weight="bold" fill="#333">Разрез стены (изнутри наружу)</text>
+<rect x="70.0" y="250" width="22.0" height="120" fill="#d9c9a8" stroke="#7a7a7a"/>
+<rect x="92.0" y="250" width="396.0" height="120" fill="#c96f4a" stroke="#7a7a7a"/>
+<rect x="488.0" y="250" width="110.0" height="120" fill="#e8d97a" stroke="#7a7a7a"/>
+<rect x="598.0" y="250" width="33.0" height="120" fill="#b9c9c4" stroke="#7a7a7a"/>
+<line x1="81.0" y1="192" x2="81.0" y2="246" stroke="#aaa" stroke-width="0.8"/>
+<text x="70.0" y="170" font-size="12" text-anchor="start" fill="#222">Штукатурка внутренняя</text>
+<text x="70.0" y="186" font-size="12" text-anchor="start" fill="#666" font-weight="bold">20 мм</text>
+<line x1="290.0" y1="222" x2="290.0" y2="246" stroke="#aaa" stroke-width="0.8"/>
+<text x="290.0" y="194" font-size="12" text-anchor="middle" fill="#222">Кирпич керамический</text>
+<text x="290.0" y="210" font-size="12" text-anchor="middle" fill="#666" font-weight="bold">360 мм</text>
+<line x1="543.0" y1="192" x2="543.0" y2="246" stroke="#aaa" stroke-width="0.8"/>
+<text x="543.0" y="156" font-size="12" text-anchor="middle" fill="#222">Вата базальтовая</text>
+<text x="543.0" y="172" font-size="12" text-anchor="middle" fill="#666" font-weight="bold">100 мм</text>
+<line x1="614.5" y1="222" x2="614.5" y2="246" stroke="#aaa" stroke-width="0.8"/>
+<text x="614.5" y="194" font-size="12" text-anchor="middle" fill="#222">Штукатурка фасадная</text>
+<text x="614.5" y="210" font-size="12" text-anchor="middle" fill="#666" font-weight="bold">30 мм</text>
+<line x1="70" y1="392" x2="631.0" y2="392" stroke="#333" stroke-width="1.5"/>
+<line x1="70" y1="386" x2="70" y2="398" stroke="#333"/>
+<line x1="631.0" y1="386" x2="631.0" y2="398" stroke="#333"/>
+<text x="350.5" y="416" font-size="14" text-anchor="middle" fill="#333">510 мм</text>
+<rect x="681" y="260" width="320" height="96" rx="6" fill="#f4f8f4" stroke="#9bbf9b"/>
+<text x="699" y="286" font-size="13" font-weight="bold" fill="#2f5d2f">Сопротивление теплопередаче</text>
+<text x="699" y="314" font-size="21" font-weight="bold" fill="#2f5d2f">R ≈ 3,26 м²·°C/Вт</text>
+<text x="699" y="338" font-size="11" fill="#5a7a5a">по λ материалов, без поверхностей</text>
+<text x="70" y="470" font-size="15" font-weight="bold" fill="#333">План: стена по оси А</text>
+<line x1="100" y1="550" x2="800" y2="550" stroke="#8a8a8a" stroke-dasharray="14 6"/>
+<circle cx="56" cy="550" r="13" fill="#ffffff" stroke="#8a8a8a" stroke-width="1.5"/>
+<text x="56" y="555" font-size="12" text-anchor="middle" fill="#555">А</text>
+<line x1="69" y1="550" x2="100" y2="550" stroke="#8a8a8a"/>
+<rect x="100" y="526" width="700" height="48" fill="#e8e2d6" stroke="#7a7a7a"/>
+<line x1="100" y1="550" x2="800" y2="550" stroke="#b03a2e" stroke-width="2" stroke-dasharray="8 5"/>
+<text x="816" y="544" font-size="11" fill="#b03a2e">опорная линия</text>
+<text x="816" y="560" font-size="11" fill="#b03a2e">CoreCenter</text>
+<text x="100" y="512" font-size="11" fill="#777">x = 0</text>
+<text x="800" y="512" font-size="11" text-anchor="end" fill="#777">x = 7,5</text>
+<line x1="100" y1="596" x2="800" y2="596" stroke="#333"/>
+<line x1="100" y1="590" x2="100" y2="602" stroke="#333"/>
+<line x1="800" y1="590" x2="800" y2="602" stroke="#333"/>
+<text x="450.0" y="620" font-size="14" text-anchor="middle" fill="#333">7,50 м</text>
+<rect x="70" y="690" width="450" height="130" rx="8" fill="#eef4fb" stroke="#9db8d8"/>
+<text x="92" y="718" font-size="14" font-weight="bold" fill="#20456b">Команды — основной путь</text>
+<text x="92" y="742" font-size="12" fill="#2b4a6b">1. CreateBuildingMaterials — 4 материала</text>
+<text x="92" y="761" font-size="12" fill="#2b4a6b">2. CreateComposites — 4 слоя + 5 разделителей</text>
+<text x="92" y="780" font-size="12" fill="#2b4a6b">3. CreateWalls — Composite, CoreCenter, 7,5 м</text>
+<text x="92" y="799" font-size="12" fill="#2b4a6b">4. GetDetailsOfElements / GetQuantitiesOfElements</text>
+<rect x="540" y="690" width="450" height="130" rx="8" fill="#fdf3e8" stroke="#d8b48f"/>
+<text x="562" y="718" font-size="14" font-weight="bold" fill="#7a4a1a">Клики — где команд мало</text>
+<text x="562" y="742" font-size="12" fill="#6b4423">• проверка сечения глазами (desktop_screenshot)</text>
+<text x="562" y="761" font-size="12" fill="#6b4423">• запасной путь: Composites → New… → OK</text>
+<text x="562" y="780" font-size="12" fill="#6b4423">• координаты берутся со скриншота</text>
+<text x="562" y="799" font-size="12" fill="#6b4423">• каждый клик только с confirm=true</text>
+</svg>

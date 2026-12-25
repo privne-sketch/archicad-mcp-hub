@@ -150,6 +150,31 @@ python -m archicad_mcp_hub setup gemini     # ~/.gemini/settings.json
 
 ---
 
+## Включение рабочего стола
+
+Инструменты `desktop_*` по умолчанию выключены. Чтобы агент мог делать скриншоты и
+управлять мышью, добавьте переменную в блок `env` клиента:
+
+```json
+"env": {
+  "ARCHICAD_MCP_MODE": "confirm-writes",
+  "ARCHICAD_MCP_DESKTOP": "1"
+}
+```
+
+И поставьте экстра-пакеты: `pip install 'archicad-mcp-hub[desktop]'`.
+
+В `~/.codex/config.toml` это выглядит так:
+
+```toml
+[mcp_servers.archicad.env]
+ARCHICAD_MCP_MODE = "confirm-writes"
+ARCHICAD_MCP_DESKTOP = "1"
+```
+
+Перезапустите клиент и спросите: «Можешь ли ты видеть мой экран?» — агент вызовет
+`desktop_status` и ответит точно.
+
 ## Диагностика
 
 | Симптом | Причина | Решение |
@@ -159,6 +184,10 @@ python -m archicad_mcp_hub setup gemini     # ~/.gemini/settings.json
 | `startup timeout exceeded` | каталог грузится дольше 10 с | `startup_timeout_sec = 30` |
 | `No running Archicad found on ports 19723-19744` | Archicad закрыт или проект не открыт | откройте проект |
 | `Tapir add-on is not installed` | надстройка не стоит для этой версии Archicad | поставьте TapirInstaller и перезапустите Archicad |
+| `Desktop control is off` | не задан `ARCHICAD_MCP_DESKTOP=1` | добавьте переменную в `env` клиента |
+| `Desktop support is not installed` | нет экстра-пакетов | `pip install 'archicad-mcp-hub[desktop]'` |
+| `PDF and image output need the 'plan' extra` | нет экстра-пакетов для листов планов | `pip install 'archicad-mcp-hub[plan]'` |
+| `pointer is in a corner` | сработала остановка по углу | уберите мышь из угла экрана |
 | `blocked: confirm-writes` | так и задумано | агент должен спросить пользователя и повторить с `confirm=true` |
 | Ответ обрезан (`_truncated`) | модель большая | сузьте запрос: тип элемента, лимит, меньше полей |
 | Два Archicad — «Several instances are running» | не указан порт | передайте `port` или закрепите `ARCHICAD_MCP_PORT` |
