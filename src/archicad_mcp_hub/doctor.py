@@ -78,6 +78,36 @@ def run() -> dict:
     except Exception as exc:
         results.append(_check("archicad", False, f"Probe failed: {exc}", "warn"))
 
+    try:
+        from . import desktop
+        state = desktop.status()
+        if state.get("ready"):
+            results.append(_check("desktop", True, f"Screen {state['screen']['width']}x"
+                                  f"{state['screen']['height']}, backend {state['backend']}"))
+        elif not state.get("enabled"):
+            results.append(_check("desktop", False,
+                                  "Off (ARCHICAD_MCP_DESKTOP is unset). Set it to 1 to allow "
+                                  "screenshots and mouse control.", "warn"))
+        else:
+            results.append(_check("desktop", False, state.get("error", "Unavailable"), "warn"))
+    except Exception as exc:  # pragma: no cover
+        results.append(_check("desktop", False, str(exc), "warn"))
+
+    try:
+        from . import plan as plan_module
+
+        backends = plan_module.backends()
+        if backends["pdf"] and backends["raster"]:
+            results.append(_check("plan-sheets", True, "SVG, PDF and JPG plan sheets ready"))
+        else:
+            results.append(_check(
+                "plan-sheets", False,
+                "SVG only. For PDF and JPG sheets: pip install 'archicad-mcp-hub[plan]'",
+                "warn",
+            ))
+    except Exception as exc:  # pragma: no cover
+        results.append(_check("plan-sheets", False, str(exc), "warn"))
+
     configured = [client for client in CLIENTS if config_path(client).exists()]
     results.append(_check(
         "clients",

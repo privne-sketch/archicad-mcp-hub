@@ -2,7 +2,7 @@
 
 Design
 ------
-Three layers, so a model can go from "what is possible?" to "do it" without
+Four layers, so a model can go from "what is possible?" to "do it" without
 guessing:
 
 1. **Discovery** — ``archicad_status``, ``archicad_search_commands``,
@@ -15,6 +15,9 @@ guessing:
    ``archicad_quantities`` ... thin wrappers for the everyday tasks, so the model
    does not have to assemble a dozen GUIDs for a simple question.
 
+4. **Desktop** (opt-in) — ``desktop_screenshot`` and the mouse/keyboard tools, for
+   dialogs and palettes that have no API. Off unless ``ARCHICAD_MCP_DESKTOP=1``.
+
 Every write goes through :mod:`archicad_mcp_hub.policy`, and every call is recorded
 in :mod:`archicad_mcp_hub.journal`.
 """
@@ -23,10 +26,12 @@ from __future__ import annotations
 
 import difflib
 import functools
+import io
 import json
 import os
 import time
 from collections import Counter
+from pathlib import Path
 from typing import Any
 
 try:  # mcp 1.x
@@ -37,9 +42,13 @@ except ImportError:  # mcp 2.x renamed FastMCP to MCPServer, API is compatible
     from mcp.server.mcpserver.exceptions import ToolError
 
 from . import __version__
+from . import desktop as desktop_module
+from . import plan as plan_module
 from .archicad import Archicad, ArchicadError, discover
 from .catalog import Catalog, default_catalog
+from .desktop import DesktopError
 from .journal import Journal
+from .plan import PlanError
 from .policy import Policy, PolicyBlocked
 
 INSTRUCTIONS = """\
@@ -59,6 +68,15 @@ Workflow that works:
    ask first, then call again with confirm=true. If a call comes back "blocked",
    that is the policy doing its job - explain it to the user instead of working
    around it.
+
+Desktop (off unless ARCHICAD_MCP_DESKTOP=1):
+- desktop_status says whether it is available and why not, if it is not.
+- desktop_screenshot returns the screen as an image plus its size and scale. Mouse
+  tools take coordinates in that image by default, so read them off the picture.
+- Looking is free. Clicking, dragging and typing change what is on screen: ask first,
+  then call again with confirm=true.
+- If a call is refused because the pointer is in a screen corner, that is the
+  emergency stop. Ask the user to move the mouse away from the corner.
 
 Rules:
 - Prefer the curated tools (archicad_model_summary, archicad_list_elements,
@@ -90,8 +108,8 @@ def tool(fn):
     def wrapper(*args, **kwargs):
         try:
             return fn(*args, **kwargs)
-        except (ArchicadError, PolicyBlocked) as exc:
-            message = exc.message if isinstance(exc, ArchicadError) else exc.reason
+        except (ArchicadError, PolicyBlocked, DesktopError, PlanError) as exc:
+            message = exc.message if isinstance(exc, ArchicadError) else str(exc)
             raise ToolError(message) from exc
 
     return mcp.tool()(wrapper)
@@ -741,6 +759,139 @@ def archicad_undo(steps: int = 1, port: int = 0) -> dict:
 
 
 # --------------------------------------------------------------------------- #
+# Plans: read a plan out of the model, draw it as a sheet
+# --------------------------------------------------------------------------- #
+PLAN_FORMATS = ("pdf", "jpg", "jpeg", "png", "svg")
+
+
+def _plan_model(port: int, plan: dict | None, title: str = "") -> tuple:
+    """A plan from the open model, or from a plan the caller already has."""
+    if plan:
+        model = plan_module.plan_from_dict(plan)
+        warnings: list[str] = []
+        client = None
+    else:
+        client = _client(port)
+        model, warnings = plan_module.plan_from_archicad(client)
+        if not model.title or model.title == "План этажа":
+            try:  # the sheet is nicer with the project name; never worth failing for
+                project = client.project_info() or {}
+                name = project.get("projectName") or ""
+                if name:
+                    model.title = f"План этажа · {name}"
+            except Exception:  # noqa: BLE001 - a title is cosmetic
+                pass
+    if title:
+        model.title = title
+    return model, warnings, client
+
+
+def _plan_path(output: str) -> str:
+    """Where a sheet goes when the caller did not say: a plans folder, by default."""
+    directory = Path(os.environ.get("ARCHICAD_MCP_PLAN_DIR") or Path.cwd() / "plans")
+    directory.mkdir(parents=True, exist_ok=True)
+    ext = "jpg" if output in ("jpg", "jpeg") else output
+    return str(directory / f"archicad-plan-{time.strftime('%Y%m%d-%H%M%S')}.{ext}")
+
+
+@tool
+def archicad_plan_read(port: int = 0, plan: dict | None = None,
+                       as_markdown: bool = False) -> dict:
+    """Break a floor plan down: rooms, areas, ceiling heights, walls and totals.
+
+    Args:
+        port: Archicad instance to read, 0 for the one that is running.
+        plan: A plan the agent already has (what this tool returns, or written by
+            hand) instead of the open model. Use it to check a layout before it is
+            built, or to re-read a plan without touching the model.
+        as_markdown: Also return the explication as a Markdown table, ready to quote.
+
+    Returns:
+        rooms with area and perimeter, walls grouped by kind with their lengths,
+        totals, the plan itself (pass it to archicad_plan_draw) and warnings for
+        anything the model could not supply.
+    """
+    model, warnings, _client_used = _plan_model(port, plan)
+    result: dict[str, Any] = {"source": model.source, "title": model.title,
+                              "rooms": [room.to_dict() for room in model.rooms],
+                              "walls": [wall.to_dict() for wall in model.walls],
+                              "summary": model.summary(),
+                              "warnings": warnings,
+                              "plan": model.to_dict()}
+    if as_markdown:
+        result["markdown"] = plan_module.plan_to_markdown(model)
+    _record("plan:read", "Plan", getattr(_client_used, "port", None), "ok",
+            meta={"rooms": len(model.rooms), "walls": len(model.walls)})
+    return result
+
+
+@tool
+def archicad_plan_draw(port: int = 0, plan: dict | None = None, output: str = "pdf",
+                       path: str = "", title: str = "", paper: str = "A3",
+                       scale: str = "auto", dpi: int = 200, preview: bool = False):
+    """Draw a floor plan as a sheet: PDF (vector), JPG, PNG or SVG.
+
+    The sheet is a real drawing, not a screenshot: plan to a standard scale
+    (1:50, 1:100 ... chosen to fit the paper), room fills and labels, overall
+    dimensions with ticks, an explication table, a legend, a scale bar and a
+    north arrow. PDF is vector and prints sharp at any size; JPG and PNG are
+    rendered from that vector at the requested DPI.
+
+    Args:
+        port: Archicad instance to read, 0 for the one that is running.
+        plan: A plan to draw instead of the open model - the "plan" object
+            returned by archicad_plan_read, or one written by hand with "rooms"
+            (name, polygon or box, height) and "walls" (x1, y1, x2, y2, thickness).
+        output: "pdf", "jpg", "png" or "svg". Default "pdf".
+        path: Where to write the sheet. Defaults to ./plans/archicad-plan-<time>.<ext>
+            (override the folder with ARCHICAD_MCP_PLAN_DIR).
+        title: Sheet title; defaults to the project name from the model.
+        paper: "A3" (default), "A4", "A2", "Letter", "Legal", "Tabloid" ...
+        scale: "auto" (largest standard scale that fits) or a denominator such as
+            "100" for 1:100.
+        dpi: Resolution of JPG and PNG output, default 200.
+        preview: For raster output, also return a small PNG preview as an image.
+
+    Returns:
+        path, format, file size, pixel size for rasters, paper, the scale that was
+        used, the room count and the total area.
+    """
+    output = (output or "pdf").lower().strip(".")
+    if output not in PLAN_FORMATS:
+        raise PlanError(f"Unknown output '{output}'. Use one of: {', '.join(sorted(set(PLAN_FORMATS)))}.")
+    model, warnings, _client_used = _plan_model(port, plan, title)
+    kwargs: dict[str, Any] = {"paper": paper}
+    if str(scale) not in ("auto", "", "0"):
+        kwargs["scale"] = int(scale)
+    target = Path(path) if path else Path(_plan_path(output))
+    saved = plan_module.save(model, target, dpi=dpi, **kwargs)
+    _record("plan:draw", "Plan", getattr(_client_used, "port", None), "ok",
+            meta={"format": saved["format"], "bytes": saved["bytes"]})
+    result: dict[str, Any] = {
+        "path": saved["path"], "format": saved["format"], "bytes": saved["bytes"],
+        "pixels": saved["pixels"], "paper": plan_module.resolve_paper(paper),
+        "title": model.title, "rooms": len(model.rooms),
+        "totalArea": round(model.total_area, 3), "warnings": warnings,
+    }
+    if not preview or output == "svg":
+        return result
+    # A preview small enough for the model's context, whatever DPI was asked for.
+    data, _size = plan_module._image_bytes(plan_module._pdf_bytes(
+        plan_module.to_svg(model, **kwargs)), dpi=110, fmt="png")
+    try:
+        from PIL import Image
+
+        with Image.open(io.BytesIO(data)) as image:
+            image.thumbnail((1400, 1400))
+            buffer = io.BytesIO()
+            image.save(buffer, format="PNG")
+            data = buffer.getvalue()
+    except ImportError:  # pragma: no cover - Pillow ships with the desktop extra
+        pass
+    return [_image_content(data), json.dumps(result, ensure_ascii=False)]
+
+
+# --------------------------------------------------------------------------- #
 # Entrypoint
 # --------------------------------------------------------------------------- #
 def main() -> None:
@@ -758,3 +909,160 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+
+
+# --------------------------------------------------------------------------- #
+# Desktop: screen capture and mouse control
+# --------------------------------------------------------------------------- #
+def _image_content(png: bytes):
+    """Return an MCP image part across SDK versions."""
+    try:  # mcp 1.x
+        from mcp.server.fastmcp import Image
+    except ImportError:  # mcp 2.x
+        from mcp.server.mcpserver.utilities.types import Image
+    return Image(data=png, format="png")
+
+
+def _desktop_action(action: str, params: dict, fn, *, confirm: bool = False) -> dict:
+    """Shared path for desktop input: policy, failsafe, journal, timing."""
+    decision = policy().decide(f"desktop:{action}", "write", confirm=confirm)
+    if not decision.allowed:
+        # The generic policy reason talks about "the project"; on the desktop the
+        # thing at stake is the screen and whatever window is under the pointer.
+        if decision.mode == "read-only":
+            reason = (f"Server runs in read-only mode, so '{action}' cannot control the "
+                      "mouse or keyboard. Set ARCHICAD_MCP_MODE=confirm-writes to allow "
+                      "desktop actions with confirmation.")
+        else:
+            reason = (f"'{action}' moves the pointer, clicks or types on this computer. "
+                      "Ask the user first, then re-run with confirm=true.")
+        raise PolicyBlocked(reason, command=f"desktop:{action}", risk="write",
+                            mode=decision.mode)
+    backend = desktop_module.get_backend()
+    desktop_module.check_failsafe(backend)
+    started = time.perf_counter()
+    fn()
+    duration = int((time.perf_counter() - started) * 1000)
+    _record(f"desktop:{action}", "Desktop", None, "ok", duration_ms=duration,
+            params=params, meta={"backend": backend.name})
+    return {"ok": True, "action": action, "durationMs": duration,
+            "cursor": dict(zip(("x", "y"), backend.cursor_position(), strict=True))}
+
+
+@tool
+def desktop_status() -> dict:
+    """Report whether the agent can see the screen and use the mouse, and why not if it cannot.
+
+    Desktop control is off until ARCHICAD_MCP_DESKTOP=1 is set for the server. This tool
+    always answers, so call it before any other desktop tool.
+    """
+    return desktop_module.status()
+
+
+@tool
+def desktop_screenshot(max_edge: int = 1600, region: list[int] | None = None) -> list:
+    """Capture the screen and return it as an image plus its dimensions and scale.
+
+    Args:
+        max_edge: Longest allowed side of the returned image (default 1600). Larger
+            screens are scaled down to keep the image inside the model's context.
+        region: Optional crop as [left, top, width, height] in screen pixels.
+    """
+    backend = desktop_module.get_backend()
+    desktop_module.check_failsafe(backend)
+    png, description = desktop_module.screenshot_payload(max_edge=max_edge, region=region)
+    _record("desktop:screenshot", "Desktop", None, "ok",
+            meta={"bytes": len(png), "description": json.loads(description)})
+    return [_image_content(png), description]
+
+
+@tool
+def desktop_cursor_position() -> dict:
+    """Return the current pointer position in screen pixels."""
+    backend = desktop_module.get_backend()
+    desktop_module.check_failsafe(backend)
+    x, y = backend.cursor_position()
+    return {"x": x, "y": y, "screen": dict(zip(("width", "height"), backend.screen_size(), strict=True))}
+
+
+@tool
+def desktop_mouse_move(x: float, y: float, space: str = "image", confirm: bool = False) -> dict:
+    """Move the pointer to a position without clicking.
+
+    Args:
+        x, y: Coordinates in the last screenshot by default, or in screen pixels when
+            space="screen".
+    """
+    target = desktop_module.resolve_coordinates(x, y, space)
+    return _desktop_action("mouse_move", {"x": target[0], "y": target[1], "space": space},
+                           lambda: desktop_module.get_backend().move(*target), confirm=confirm)
+
+
+@tool
+def desktop_click(x: float, y: float, button: str = "left", clicks: int = 1,
+                  space: str = "image", confirm: bool = False) -> dict:
+    """Click at a position on the screen.
+
+    Args:
+        x, y: Coordinates in the last screenshot by default.
+        button: "left", "right" or "middle".
+        clicks: 1 for a single click, 2 for a double click.
+    """
+    if button not in ("left", "right", "middle"):
+        raise DesktopError(f"Unknown button '{button}'. Use left, right or middle.")
+    if clicks not in (1, 2, 3):
+        raise DesktopError("clicks must be 1, 2 or 3.")
+    target = desktop_module.resolve_coordinates(x, y, space)
+    return _desktop_action(
+        "click", {"x": target[0], "y": target[1], "button": button, "clicks": clicks, "space": space},
+        lambda: desktop_module.get_backend().click(*target, button=button, clicks=clicks),
+        confirm=confirm,
+    )
+
+
+@tool
+def desktop_drag(x1: float, y1: float, x2: float, y2: float, button: str = "left",
+                 space: str = "image", confirm: bool = False) -> dict:
+    """Press at one point, drag to another and release there."""
+    if button not in ("left", "right", "middle"):
+        raise DesktopError(f"Unknown button '{button}'. Use left, right or middle.")
+    start = desktop_module.resolve_coordinates(x1, y1, space)
+    end = desktop_module.resolve_coordinates(x2, y2, space)
+    return _desktop_action(
+        "drag", {"from": list(start), "to": list(end), "button": button, "space": space},
+        lambda: desktop_module.get_backend().drag(*start, *end, button=button),
+        confirm=confirm,
+    )
+
+
+@tool
+def desktop_scroll(x: float, y: float, dx: int = 0, dy: int = 3,
+                   space: str = "image", confirm: bool = False) -> dict:
+    """Scroll at a position. Positive dy scrolls down, negative dy scrolls up."""
+    target = desktop_module.resolve_coordinates(x, y, space)
+    return _desktop_action(
+        "scroll", {"x": target[0], "y": target[1], "dx": dx, "dy": dy, "space": space},
+        lambda: desktop_module.get_backend().scroll(*target, dx=dx, dy=dy),
+        confirm=confirm,
+    )
+
+
+@tool
+def desktop_type_text(text: str, confirm: bool = False) -> dict:
+    """Type text at the current pointer position. Click the target field first."""
+    if not text:
+        raise DesktopError("text is empty.")
+    return _desktop_action("type_text", {"length": len(text), "preview": text[:80]},
+                           lambda: desktop_module.get_backend().type_text(text), confirm=confirm)
+
+
+@tool
+def desktop_hotkey(keys: list[str], confirm: bool = False) -> dict:
+    """Press a key combination, e.g. ["ctrl", "s"] or ["cmd", "shift", "4"] (macOS).
+
+    Key names follow PyAutoGUI: "ctrl", "alt", "shift", "enter", "esc", "tab", "a"..."z".
+    """
+    if not keys or not all(isinstance(k, str) and k for k in keys):
+        raise DesktopError("keys must be a non-empty list of key names.")
+    return _desktop_action("hotkey", {"keys": keys},
+                           lambda: desktop_module.get_backend().hotkey(list(keys)), confirm=confirm)

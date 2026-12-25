@@ -18,11 +18,19 @@ _TOKEN = re.compile(r"[A-Za-z][A-Za-z0-9]+|[0-9]+")
 
 
 def _singular(token: str) -> str:
-    """Normalise plurals so "wall" matches "Walls" and "column" matches "Columns"."""
+    """Normalise plurals so "wall" matches "Walls" and "composite" matches "Composites".
+
+    The "es" case needs care: "boxes" -> "box" and "matches" -> "match", but
+    "composites" -> "composite" and "attributes" -> "attribute". Only words whose stem
+    ends in a sibilant actually take "es" in the plural.
+    """
     if len(token) > 4 and token.endswith("ies"):
         return token[:-3] + "y"
     if len(token) > 3 and token.endswith("es"):
-        return token[:-2]
+        stem = token[:-2]
+        if stem.endswith(("s", "x", "z", "ch", "sh")):
+            return stem
+        return token[:-1]
     if len(token) > 3 and token.endswith("s"):
         return token[:-1]
     return token
