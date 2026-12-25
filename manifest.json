@@ -3,8 +3,8 @@
   "name": "archicad-hub",
   "display_name": "Archicad Hub",
   "version": "1.0.0",
-  "description": "Everything Archicad can do, as MCP tools: 921 commands and 1252 menu actions.",
-  "long_description": "Local MCP server for a running Archicad 25-30 instance.\n\nBundles a catalogue of 848 Tapir add-on commands and 73 built-in JSON API commands, each with a full JSON Schema, plus 1252 native menu actions. The model searches the catalogue, reads the exact schema of a command, then runs it.\n\nIncludes 12 curated tools for everyday work (model summary, quantities, model checks, walls, columns, slabs, IFC export, publishing), dry-run with parameter validation, a change journal and undo through Archicad's own undo stack.\n\nSafety modes: read-only, confirm-writes (default), full. Commands that change the project require confirm=true, destructive commands always do.\n\nProject names, paths and model data are sent to the MCP client. Requires Archicad running on this machine; writing to the model also requires the free Tapir add-on.",
+  "description": "Everything Archicad can do, as MCP tools: 921 commands, 1252 menu actions, plus opt-in desktop control.",
+  "long_description": "Local MCP server for a running Archicad 25-30 instance.\n\nBundles a catalogue of 848 Tapir add-on commands and 73 built-in JSON API commands, each with a full JSON Schema, plus 1252 native menu actions. The model searches the catalogue, reads the exact schema of a command, then runs it.\n\nIncludes 12 curated tools for everyday work (model summary, quantities, model checks, walls, columns, slabs, IFC export, publishing), dry-run with parameter validation, a change journal and undo through Archicad's own undo stack.\n\nSafety modes: read-only, confirm-writes (default), full. Commands that change the project require confirm=true, destructive commands always do.\n\nProject names, paths and model data are sent to the MCP client. Requires Archicad running on this machine; writing to the model also requires the free Tapir add-on.\n\nDesktop control is optional and off by default: set ARCHICAD_MCP_DESKTOP=1 and install archicad-mcp-hub[desktop] to let the agent take screenshots and use the mouse for dialogs and palettes that have no API. Looking is free; clicking, dragging and typing require confirm=true, and moving the pointer to a screen corner aborts the next action.",
   "author": {
     "name": "archicad-mcp-hub contributors",
     "url": "https://github.com/privne-sketch/archicad-mcp-hub"
@@ -17,41 +17,173 @@
   "documentation": "https://github.com/privne-sketch/archicad-mcp-hub#readme",
   "support": "https://github.com/privne-sketch/archicad-mcp-hub/issues",
   "license": "MIT",
-  "keywords": ["archicad", "bim", "tapir", "aec", "openbim", "mcp", "codex", "chatgpt"],
+  "keywords": [
+    "aec",
+    "archicad",
+    "bim",
+    "chatgpt",
+    "codex",
+    "computer-use",
+    "desktop-automation",
+    "mcp",
+    "openbim",
+    "screenshots",
+    "tapir"
+  ],
   "server": {
     "type": "uv",
     "entry_point": "src/archicad_mcp_hub/__main__.py",
     "mcp_config": {
       "command": "uv",
-      "args": ["run", "--frozen", "--directory", "${__dirname}", "archicad-hub"],
-      "env": { "ARCHICAD_MCP_MODE": "confirm-writes" }
+      "args": [
+        "run",
+        "--frozen",
+        "--directory",
+        "${__dirname}",
+        "archicad-hub"
+      ],
+      "env": {
+        "ARCHICAD_MCP_MODE": "confirm-writes"
+      }
     }
   },
   "tools": [
-    { "name": "archicad_status", "description": "Running Archicad instances, versions, projects, Tapir availability." },
-    { "name": "archicad_search_commands", "description": "Search 921 Archicad commands by plain-language query." },
-    { "name": "archicad_get_command_schema", "description": "Full JSON Schema, docs link and example for one command." },
-    { "name": "archicad_run_command", "description": "Run any Tapir command, with parameter validation and dry-run." },
-    { "name": "archicad_run_api", "description": "Run a built-in Archicad JSON API command (API.*)." },
-    { "name": "archicad_menu_actions", "description": "Search 1252 native Archicad menu actions." },
-    { "name": "archicad_run_menu_action", "description": "Execute a native menu action by its numeric id." },
-    { "name": "archicad_model_summary", "description": "Project overview: stories, element counts, selection." },
-    { "name": "archicad_list_elements", "description": "List elements with GUID, type, ID, storey and layer." },
-    { "name": "archicad_quantities", "description": "Take-off of length, surface and volume." },
-    { "name": "archicad_check_model", "description": "Find empty and duplicate element IDs, missing storeys." },
-    { "name": "archicad_create_walls", "description": "Create walls. Requires confirm=true." },
-    { "name": "archicad_create_columns", "description": "Create columns. Requires confirm=true." },
-    { "name": "archicad_create_slabs", "description": "Create slabs. Requires confirm=true." },
-    { "name": "archicad_move_elements", "description": "Move or copy elements. Requires confirm=true." },
-    { "name": "archicad_set_element_ids", "description": "Set element IDs, fix duplicates. Requires confirm=true." },
-    { "name": "archicad_delete_elements", "description": "Delete elements by GUID. Destructive." },
-    { "name": "archicad_export_ifc", "description": "Export the project to IFC. Requires confirm=true." },
-    { "name": "archicad_publish", "description": "Run a Publisher set. Requires confirm=true." },
-    { "name": "archicad_history", "description": "Show the last commands sent to Archicad." },
-    { "name": "archicad_undo", "description": "Undo through Archicad's own undo stack." }
+    {
+      "name": "archicad_status",
+      "description": "Running Archicad instances, versions, projects, Tapir availability."
+    },
+    {
+      "name": "archicad_search_commands",
+      "description": "Search 921 Archicad commands by plain-language query."
+    },
+    {
+      "name": "archicad_get_command_schema",
+      "description": "Full JSON Schema, docs link and example for one command."
+    },
+    {
+      "name": "archicad_run_command",
+      "description": "Run any Tapir command, with parameter validation and dry-run."
+    },
+    {
+      "name": "archicad_run_api",
+      "description": "Run a built-in Archicad JSON API command (API.*)."
+    },
+    {
+      "name": "archicad_menu_actions",
+      "description": "Search 1252 native Archicad menu actions."
+    },
+    {
+      "name": "archicad_run_menu_action",
+      "description": "Execute a native menu action by its numeric id."
+    },
+    {
+      "name": "archicad_model_summary",
+      "description": "Project overview: stories, element counts, selection."
+    },
+    {
+      "name": "archicad_list_elements",
+      "description": "List elements with GUID, type, ID, storey and layer."
+    },
+    {
+      "name": "archicad_quantities",
+      "description": "Take-off of length, surface and volume."
+    },
+    {
+      "name": "archicad_check_model",
+      "description": "Find empty and duplicate element IDs, missing storeys."
+    },
+    {
+      "name": "archicad_create_walls",
+      "description": "Create walls. Requires confirm=true."
+    },
+    {
+      "name": "archicad_create_columns",
+      "description": "Create columns. Requires confirm=true."
+    },
+    {
+      "name": "archicad_create_slabs",
+      "description": "Create slabs. Requires confirm=true."
+    },
+    {
+      "name": "archicad_move_elements",
+      "description": "Move or copy elements. Requires confirm=true."
+    },
+    {
+      "name": "archicad_set_element_ids",
+      "description": "Set element IDs, fix duplicates. Requires confirm=true."
+    },
+    {
+      "name": "archicad_delete_elements",
+      "description": "Delete elements by GUID. Destructive."
+    },
+    {
+      "name": "archicad_export_ifc",
+      "description": "Export the project to IFC. Requires confirm=true."
+    },
+    {
+      "name": "archicad_publish",
+      "description": "Run a Publisher set. Requires confirm=true."
+    },
+    {
+      "name": "archicad_history",
+      "description": "Show the last commands sent to Archicad."
+    },
+    {
+      "name": "archicad_undo",
+      "description": "Undo through Archicad's own undo stack."
+    },
+    {
+      "name": "desktop_status",
+      "description": "Whether desktop control is available, and why not if it is not."
+    },
+    {
+      "name": "desktop_screenshot",
+      "description": "Capture the screen as an image with its dimensions and coordinate scale."
+    },
+    {
+      "name": "desktop_cursor_position",
+      "description": "Current pointer position in screen pixels."
+    },
+    {
+      "name": "desktop_mouse_move",
+      "description": "Move the pointer. Requires confirm=true."
+    },
+    {
+      "name": "desktop_click",
+      "description": "Click, double-click or right-click at a position. Requires confirm=true."
+    },
+    {
+      "name": "desktop_drag",
+      "description": "Drag from one point to another. Requires confirm=true."
+    },
+    {
+      "name": "desktop_scroll",
+      "description": "Scroll at a position. Requires confirm=true."
+    },
+    {
+      "name": "desktop_type_text",
+      "description": "Type text at the pointer. Requires confirm=true."
+    },
+    {
+      "name": "desktop_hotkey",
+      "description": "Press a key combination. Requires confirm=true."
+    },
+    {
+      "name": "archicad_plan_read",
+      "description": "Break a floor plan down into rooms, areas, ceiling heights, walls and totals."
+    },
+    {
+      "name": "archicad_plan_draw",
+      "description": "Draw a floor plan as a sheet: vector PDF, JPG, PNG or SVG with an explication table."
+    }
   ],
   "compatibility": {
-    "platforms": ["win32", "darwin"],
-    "runtimes": { "python": ">=3.10" }
+    "platforms": [
+      "win32",
+      "darwin"
+    ],
+    "runtimes": {
+      "python": ">=3.10"
+    }
   }
 }

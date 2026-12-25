@@ -29,7 +29,13 @@ Documentation = "https://github.com/privne-sketch/archicad-mcp-hub#readme"
 archicad-hub = "archicad_mcp_hub.__main__:main"
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "pytest-asyncio>=0.23", "ruff>=0.6"]
+# Desktop control (screenshots, mouse, keyboard) is optional: the Archicad-only
+# installation stays small, and the extra is installed only by those who want it.
+desktop = ["pyautogui>=0.9.54", "mss>=9.0", "Pillow>=10.0"]
+# Plan sheets (PDF, JPG, PNG): svglib + reportlab draw the vector PDF without
+# Cairo, pypdfium2 renders that PDF to a bitmap, Pillow writes the JPEG.
+plan = ["svglib>=1.1", "reportlab>=4.0", "pypdfium2>=4.0", "Pillow>=10.0"]
+dev = ["pytest>=8", "pytest-asyncio>=0.23", "ruff>=0.6", "archicad-mcp-hub[plan]"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/archicad_mcp_hub"]

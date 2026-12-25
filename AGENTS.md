@@ -11,8 +11,8 @@ An MCP server for Archicad. It bundles a generated catalogue of every Archicad c
 ## Commands
 
 ```bash
-pip install -e ".[dev]"
-python -m pytest -q                     # 50 tests, uses tests/fake_archicad.py
+pip install -e ".[dev,plan]"
+python -m pytest -q                     # 96 tests, uses tests/fake_archicad.py
 python -m archicad_mcp_hub doctor       # environment check
 python scripts/build_catalog.py         # regenerate the catalogue from Tapir
 python scripts/build_bundle.py          # dist/*.mcpb
@@ -22,6 +22,8 @@ python scripts/build_bundle.py          # dist/*.mcpb
 
 - **Never call a real Archicad in tests.** Use `tests/fake_archicad.py`; it implements the
   JSON API surface the tools rely on.
+- **Desktop tools are opt-in.** Never make `desktop_*` act without `ARCHICAD_MCP_DESKTOP=1`;
+  never let a click bypass `_desktop_action()`, which applies the policy and the corner stop.
 - **Every write goes through `_check()`** in `server.py`. Do not call `client.run(..., tapir=True)`
   for a write without passing `confirm` through the policy.
 - **Tool results must stay small.** Anything that can return thousands of rows goes through
@@ -30,6 +32,12 @@ python scripts/build_bundle.py          # dist/*.mcpb
   `tests/test_catalog.py::test_every_schema_reference_resolves_inside_its_own_schema`.
 - **Keep the catalogue generated.** `src/archicad_mcp_hub/data/catalog.json` is produced by
   `scripts/build_catalog.py`; do not edit it by hand.
+- **Plan tools only read.** `archicad_plan_read` and `archicad_plan_draw` never touch the
+  project: they read zones and walls and write a file to disk. Keep them out of the policy
+  path, but keep the journal record (`_record("plan:read"|"plan:draw", ...)`).
+- **PDF and JPG are optional.** They need `archicad-mcp-hub[plan]` (svglib, reportlab,
+  pypdfium2). SVG works without it; anything else must raise `PlanError` with the install
+  command rather than a bare ImportError. Tests that need the extra use `@needs_plan`.
 - **Document safety changes** in `docs/SECURITY.md` and in the tool docstring: the model reads
   the docstrings, and they are the only place it learns the rules.
 
