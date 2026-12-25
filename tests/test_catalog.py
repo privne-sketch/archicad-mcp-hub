@@ -114,3 +114,29 @@ def test_catalog_file_is_loadable_and_not_huge():
     data = json.loads(raw)
     assert data["counts"]["total"] == len(data["commands"])
     assert len(raw) < 20_000_000
+
+
+def test_plural_normalisation_handles_es_correctly():
+    """"composites" must normalise to "composite", not "composit".
+
+    This was a real defect: the naive "es" stripping broke every search for a word
+    whose plural takes a plain "s", such as composites, attributes and surfaces.
+    """
+    from archicad_mcp_hub.catalog import _singular
+
+    assert _singular("composites") == "composite"
+    assert _singular("attributes") == "attribute"
+    assert _singular("surfaces") == "surface"
+    assert _singular("walls") == "wall"
+    assert _singular("properties") == "property"
+    assert _singular("stories") == "story"
+    # Words that really do take "es" keep their stem.
+    assert _singular("boxes") == "box"
+    assert _singular("matches") == "match"
+    assert _singular("statuses") == "status"
+
+
+def test_search_finds_create_composites_for_a_layered_wall_query():
+    catalog = default_catalog()
+    names = [c.name for c in catalog.search("composite skin", limit=5)]
+    assert names[0] == "CreateComposites"
