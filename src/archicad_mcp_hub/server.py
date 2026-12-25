@@ -764,7 +764,8 @@ def archicad_undo(steps: int = 1, port: int = 0) -> dict:
 PLAN_FORMATS = ("pdf", "jpg", "jpeg", "png", "svg")
 
 
-def _plan_model(port: int, plan: dict | None, title: str = "") -> tuple:
+def _plan_model(port: int, plan: dict | None, title: str = "",
+                floor: int = 0) -> tuple:
     """A plan from the open model, or from a plan the caller already has."""
     if plan:
         model = plan_module.plan_from_dict(plan)
@@ -772,7 +773,7 @@ def _plan_model(port: int, plan: dict | None, title: str = "") -> tuple:
         client = None
     else:
         client = _client(port)
-        model, warnings = plan_module.plan_from_archicad(client)
+        model, warnings = plan_module.plan_from_archicad(client, floor=floor)
         if not model.title or model.title == "План этажа":
             try:  # the sheet is nicer with the project name; never worth failing for
                 project = client.project_info() or {}
@@ -796,7 +797,7 @@ def _plan_path(output: str) -> str:
 
 @tool
 def archicad_plan_read(port: int = 0, plan: dict | None = None,
-                       as_markdown: bool = False) -> dict:
+                       as_markdown: bool = False, floor: int = 0) -> dict:
     """Break a floor plan down: rooms, areas, ceiling heights, walls and totals.
 
     Args:
@@ -805,6 +806,8 @@ def archicad_plan_read(port: int = 0, plan: dict | None = None,
             hand) instead of the open model. Use it to check a layout before it is
             built, or to re-read a plan without touching the model.
         as_markdown: Also return the explication as a Markdown table, ready to quote.
+        floor: Storey to read, 0 = the ground floor. Elements of other storeys
+            (parapets, basement insulation) are left out of the plan.
 
     Returns:
         rooms with area and perimeter, walls grouped by kind with their lengths,
@@ -828,7 +831,8 @@ def archicad_plan_read(port: int = 0, plan: dict | None = None,
 @tool
 def archicad_plan_draw(port: int = 0, plan: dict | None = None, output: str = "pdf",
                        path: str = "", title: str = "", paper: str = "A3",
-                       scale: str = "auto", dpi: int = 200, preview: bool = False):
+                       scale: str = "auto", dpi: int = 200, preview: bool = False,
+                       floor: int = 0):
     """Draw a floor plan as a sheet: PDF (vector), JPG, PNG or SVG.
 
     The sheet is a real drawing, not a screenshot: plan to a standard scale
@@ -851,6 +855,7 @@ def archicad_plan_draw(port: int = 0, plan: dict | None = None, output: str = "p
             "100" for 1:100.
         dpi: Resolution of JPG and PNG output, default 200.
         preview: For raster output, also return a small PNG preview as an image.
+        floor: Storey to draw when the plan comes from the model, 0 = ground floor.
 
     Returns:
         path, format, file size, pixel size for rasters, paper, the scale that was
@@ -859,7 +864,7 @@ def archicad_plan_draw(port: int = 0, plan: dict | None = None, output: str = "p
     output = (output or "pdf").lower().strip(".")
     if output not in PLAN_FORMATS:
         raise PlanError(f"Unknown output '{output}'. Use one of: {', '.join(sorted(set(PLAN_FORMATS)))}.")
-    model, warnings, _client_used = _plan_model(port, plan, title)
+    model, warnings, _client_used = _plan_model(port, plan, title, floor)
     kwargs: dict[str, Any] = {"paper": paper}
     if str(scale) not in ("auto", "", "0"):
         kwargs["scale"] = int(scale)

@@ -328,14 +328,41 @@ def _zone_polygon(detail: dict) -> list[Point]:
     return []
 
 
+def mark_exterior_walls(walls: list[Wall], tolerance: float = 0.05) -> None:
+    """Flag the walls that run along the outer contour as exterior.
+
+    The API does not always say which wall is outside, and a plan needs to know: the
+    envelope is drawn dark and thick, partitions lighter. A wall counts as exterior
+    when both of its endpoints sit on the same edge of the plan's bounding box.
+    """
+    if not walls:
+        return
+    xs = [x for wall in walls for x in (wall.x1, wall.x2)]
+    ys = [y for wall in walls for y in (wall.y1, wall.y2)]
+    minx, maxx, miny, maxy = min(xs), max(xs), min(ys), max(ys)
+    for wall in walls:
+        if wall.kind == "exterior":
+            continue
+        ends = ((wall.x1, wall.y1), (wall.x2, wall.y2))
+        for axis, edge in (("x", minx), ("x", maxx), ("y", miny), ("y", maxy)):
+            if all(abs((point[0] if axis == "x" else point[1]) - edge) <= tolerance
+                   for point in ends):
+                wall.kind = "exterior"
+                break
+
+
 def plan_from_archicad(client: Any, *, types: Sequence[str] = ("Zone", "Wall"),
-                       limit: int = 2000) -> tuple[Plan, list[str]]:
+                       floor: int = 0, limit: int = 2000) -> tuple[Plan, list[str]]:
     """Read a plan out of the open model: zones become rooms, walls become walls.
 
     Works through two Tapir commands only - ``GetElementsByType`` for the GUIDs and
     ``GetDetailsOfElements`` for names, areas and polygons - so it runs on any
     Archicad with the Tapir add-on. Warnings (not errors) come back for whatever the
     model could not supply, because a plan without polygons still has a table.
+
+    ``floor`` keeps one storey: a plan of the ground floor must not draw the parapets
+    of the roof or the insulation of the basement, so elements whose ``floorIndex``
+    is known and different are left out.
     """
     warnings: list[str] = []
     guids: list[str] = []
@@ -370,6 +397,9 @@ def plan_from_archicad(client: Any, *, types: Sequence[str] = ("Zone", "Wall"),
             continue
         detail = _detail_payload(entry)
         element_type = str(detail.get("type") or "")
+        storey = detail.get("floorIndex")
+        if storey is not None and int(storey) != int(floor):
+            continue
         if element_type == "Zone":
             polygon = _zone_polygon(detail)
             area = detail.get("area")
@@ -408,6 +438,7 @@ def plan_from_archicad(client: Any, *, types: Sequence[str] = ("Zone", "Wall"),
                               kind="exterior" if detail.get("outside") or detail.get("isExternal")
                               else "partition"))
 
+    mark_exterior_walls(walls)
     if not rooms and not walls:
         warnings.append("The model has zones and walls, but none of them returned geometry.")
     return Plan(source="model", rooms=rooms, walls=walls), warnings

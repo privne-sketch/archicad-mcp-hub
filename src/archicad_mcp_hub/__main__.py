@@ -42,7 +42,7 @@ def build_parser() -> argparse.ArgumentParser:
     setup.add_argument("clients", nargs="*", default=[], help="codex chatgpt claude cursor vscode windsurf gemini")
     setup.add_argument("--all", action="store_true", help="Configure every supported client")
 
-    sub.add_parser("doctor", help="Check Python, catalogue, Archicad and client configs")
+    sub.add_parser("doctor", help="Check Python, catalogue, Archicad, desktop, plan sheets and client configs")
 
     catalog = sub.add_parser("catalog", help="Inspect the bundled command catalogue")
     catalog.add_argument("--search", default="")

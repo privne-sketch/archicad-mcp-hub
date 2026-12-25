@@ -116,6 +116,22 @@ class StubClient:
         raise AssertionError(f"unexpected command {name}")
 
 
+def test_only_the_asked_storey_is_read():
+    zones = [dict(zone, floorIndex=0) for zone in ZONES]
+    zones.append({"guid": "z9", "name": "Парапет", "number": "09",
+                  "floorIndex": 1, "polygon": [[0, 0], [1, 0], [1, 1]]})
+    plan, _warnings = pm.plan_from_archicad(StubClient(zones=zones), floor=0)
+    assert [room.name for room in plan.rooms] == ["Гостиная-кухня", "Холл"]
+    plan, _warnings = pm.plan_from_archicad(StubClient(zones=zones), floor=1)
+    assert [room.name for room in plan.rooms] == ["Парапет"]
+
+
+def test_elements_without_a_storey_are_kept():
+    # An element that does not say which storey it is on is never dropped.
+    plan, _warnings = pm.plan_from_archicad(StubClient(zones=ZONES), floor=7)
+    assert len(plan.rooms) == 2
+
+
 def test_plan_is_read_from_the_model():
     plan, warnings = pm.plan_from_archicad(StubClient())
     assert [room.name for room in plan.rooms] == ["Гостиная-кухня", "Холл"]
@@ -138,6 +154,17 @@ def test_zone_polygon_accepts_a_list_of_polygons():
 def test_zone_polygon_falls_back_to_geometry():
     detail = {"geometry": {"polygonCoordinates": [[0, 0], [2, 0], [2, 2]]}}
     assert len(pm._zone_polygon(detail)) == 3
+
+
+def test_walls_on_the_contour_become_exterior():
+    walls = [
+        pm.Wall(0, 0, 20, 0, 0.37),      # along the south facade
+        pm.Wall(0, 10, 20, 10, 0.37),    # along the north facade
+        pm.Wall(5, 0, 5, 6, 0.19),       # a partition that only touches the facade
+        pm.Wall(8, 4, 12, 4, 0.19),      # a partition in the middle
+    ]
+    pm.mark_exterior_walls(walls)
+    assert [wall.kind for wall in walls] == ["exterior", "exterior", "partition", "partition"]
 
 
 def test_a_model_without_zones_says_so():

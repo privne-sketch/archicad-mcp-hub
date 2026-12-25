@@ -5,7 +5,7 @@ A bundle is a zip of the project with `manifest.json` at its root. Clients that 
 bundles (Claude Desktop, and other MCP clients) install it with one click instead of
 editing a config file.
 
-    python scripts/build_bundle.py            # dist/archicad-hub-1.0.0.mcpb
+    python scripts/build_bundle.py            # release/archicad-hub-1.0.0.mcpb
 """
 
 from __future__ import annotations
@@ -15,9 +15,9 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-DIST = ROOT / "dist"
+DIST = ROOT / "release"
 EXCLUDE_DIRS = {".git", ".venv", "venv", "__pycache__", ".pytest_cache", ".ruff_cache",
-                "dist", "build", "research", "node_modules", ".idea", ".vscode"}
+                "dist", "release", "build", "research", "node_modules", ".idea", ".vscode"}
 EXCLUDE_SUFFIXES = {".pyc", ".pyo", ".mcpb", ".log"}
 
 
