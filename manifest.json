@@ -175,6 +175,26 @@
     {
       "name": "archicad_plan_draw",
       "description": "Draw a floor plan as a sheet: vector PDF, JPG, PNG or SVG with an explication table."
+    },
+    {
+      "name": "archicad_scripts_search",
+      "description": "Find a ready-made Tapir script by task: 94 scripts from the palette, marketplace and community."
+    },
+    {
+      "name": "archicad_script_read",
+      "description": "Show a Tapir script: what it does, what it may change and its code."
+    },
+    {
+      "name": "archicad_script_run",
+      "description": "Run a Tapir script against the open Archicad the way the palette does."
+    },
+    {
+      "name": "archicad_script_install",
+      "description": "Copy a Tapir script into Documents/Tapir/custom-scripts for the palette."
+    },
+    {
+      "name": "archicad_tapir_update",
+      "description": "Compare the installed Tapir add-on with the newest release."
     }
   ],
   "compatibility": {

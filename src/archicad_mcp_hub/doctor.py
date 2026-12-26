@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import importlib.resources
 import json
+import os
+import shutil
 import sys
 
 from .archicad import discover
@@ -107,6 +109,28 @@ def run() -> dict:
             ))
     except Exception as exc:  # pragma: no cover
         results.append(_check("plan-sheets", False, str(exc), "warn"))
+
+    try:
+        from . import scripts as scripts_module
+
+        counts = scripts_module.counts()
+        if counts["total"] < 50:
+            results.append(_check("scripts", False,
+                                  f"Only {counts['total']} scripts in the index - run "
+                                  "scripts/build_tapir_scripts_index.py", "warn"))
+        else:
+            runner = shutil.which("uv") and "uv" or os.environ.get("ARCHICAD_MCP_SCRIPT_RUNNER")
+            detail = (f"{counts['total']} scripts indexed "
+                      f"({counts['builtin']} built-in, {counts['marketplace']} marketplace, "
+                      f"{counts['community']} community)")
+            if runner:
+                results.append(_check("scripts", True, detail + f", runner: {runner}"))
+            else:
+                results.append(_check("scripts", False,
+                                      detail + ". uv is not installed, so scripts cannot run",
+                                      "warn"))
+    except Exception as exc:  # pragma: no cover
+        results.append(_check("scripts", False, str(exc), "warn"))
 
     configured = [client for client in CLIENTS if config_path(client).exists()]
     results.append(_check(

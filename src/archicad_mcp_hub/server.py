@@ -44,12 +44,14 @@ except ImportError:  # mcp 2.x renamed FastMCP to MCPServer, API is compatible
 from . import __version__
 from . import desktop as desktop_module
 from . import plan as plan_module
+from . import scripts as scripts_module
 from .archicad import Archicad, ArchicadError, discover
 from .catalog import Catalog, default_catalog
 from .desktop import DesktopError
 from .journal import Journal
 from .plan import PlanError
 from .policy import Policy, PolicyBlocked
+from .scripts import ScriptError
 
 INSTRUCTIONS = """\
 Archicad is running on this machine with a project open. Work with it through these tools.
@@ -108,7 +110,7 @@ def tool(fn):
     def wrapper(*args, **kwargs):
         try:
             return fn(*args, **kwargs)
-        except (ArchicadError, PolicyBlocked, DesktopError, PlanError) as exc:
+        except (ArchicadError, PolicyBlocked, DesktopError, PlanError, ScriptError) as exc:
             message = exc.message if isinstance(exc, ArchicadError) else str(exc)
             raise ToolError(message) from exc
 
@@ -894,6 +896,130 @@ def archicad_plan_draw(port: int = 0, plan: dict | None = None, output: str = "p
     except ImportError:  # pragma: no cover - Pillow ships with the desktop extra
         pass
     return [_image_content(data), json.dumps(result, ensure_ascii=False)]
+
+
+# --------------------------------------------------------------------------- #
+# Tapir scripts: find, read, run, install
+# --------------------------------------------------------------------------- #
+@tool
+def archicad_scripts_search(query: str = "", source: str = "", limit: int = 20) -> dict:
+    """Find a ready-made Tapir script by task, instead of building one from commands.
+
+    The index covers the 8 scripts of the Tapir palette, 53 reviewed marketplace
+    scripts and 33 community scripts - with a summary, the categories and versions
+    of Archicad and Tapir each needs, and whether it only reads, changes the model
+    or writes files.
+
+    Args:
+        query: What you want to do, in plain words ("number doors by zone",
+            "проверить площадь зон", "wall clearance").
+        source: "builtin", "marketplace" or "community" to narrow the search.
+        limit: How many matches to return, default 20.
+
+    Returns:
+        counts of the index plus the matches, best first, each with the id to pass
+        to archicad_script_read / archicad_script_run.
+    """
+    query = (query or "").strip()
+    if source and source not in ("builtin", "marketplace", "community"):
+        raise ScriptError(f"Unknown source '{source}'. Use builtin, marketplace or community.")
+    return {"counts": scripts_module.counts(), "query": query, "source": source,
+            "scripts": scripts_module.find(query, source=source, limit=limit)}
+
+
+@tool
+def archicad_script_read(script: str, max_chars: int = 20000) -> dict:
+    """Show a Tapir script: what it does, what it may change, and its code.
+
+    Args:
+        script: The id from archicad_scripts_search (e.g. "marketplace:zone-area-check")
+            or its name.
+        max_chars: How much of the code to return, default 20000.
+
+    Returns:
+        metadata (category, tags, required Tapir and Archicad versions, author,
+        licence, what it changes) and the code itself.
+    """
+    return scripts_module.read(script, max_chars=max(1000, min(int(max_chars), 200_000)))
+
+
+@tool
+def archicad_script_run(script: str, args: list[str] | None = None, port: int = 0,
+                        timeout: int = 300, confirm: bool = False) -> dict:
+    """Run a Tapir script against the open Archicad, the way the palette does.
+
+    Args:
+        script: The id or name from archicad_scripts_search.
+        args: Extra command line arguments for the script, after --port.
+        port: Archicad instance, 0 for the one that is running.
+        timeout: Seconds to let the script run, default 300 (max 900).
+        confirm: Scripts that may change the model need the user's agreement:
+            ask first, then call again with confirm=true. A script whose header says
+            changes = "read-only" runs without asking.
+
+    Returns:
+        exit code, stdout and stderr, how long it took, and the command that ran.
+    """
+    target = scripts_module.get(script)
+    decision = _check(confirm, f"script:{target.id}", target.risk)
+    instance = _client(port)
+    result = scripts_module.run(target.id, args=args or [], port=instance.port,
+                                timeout=timeout)
+    _record(f"script:{target.id}", "Script", instance.port,
+            "ok" if result["ok"] else "error", duration_ms=result["durationMs"],
+            meta={"changes": result["changes"], "exitCode": result["exitCode"]})
+    return {**result, "mode": decision.mode}
+
+
+@tool
+def archicad_script_install(script: str, confirm: bool = False) -> dict:
+    """Copy a Tapir script into Documents/Tapir/custom-scripts so the palette lists it.
+
+    Args:
+        script: The id or name from archicad_scripts_search.
+        confirm: Writes a file into the user's Documents folder: ask first, then call
+            again with confirm=true.
+
+    Returns:
+        where the script was copied and how to make the palette see it.
+    """
+    decision = policy().decide("script:install", "write", confirm=confirm)
+    if not decision.allowed:
+        reason = ("This copies a file into Documents/Tapir/custom-scripts. "
+                  "Ask the user first, then call again with confirm=true."
+                  if decision.mode != "read-only" else
+                  "Server runs in read-only mode, so it cannot install scripts.")
+        raise PolicyBlocked(reason, command="script:install", risk="write", mode=decision.mode)
+    target = scripts_module.get(script)
+    result = scripts_module.install(target.id)
+    _record("script:install", "Script", None, "ok", meta={"id": target.id})
+    return result
+
+
+@tool
+def archicad_tapir_update() -> dict:
+    """Compare the installed Tapir add-on with the newest release.
+
+    Read-only. Says which Tapir version the running Archicad has, which one is the
+    latest, and lists the downloadable files (Windows .apx, macOS .bundle) so the
+    user can update by hand. The server never installs an add-on by itself.
+
+    Returns:
+        installed version, latest version, whether an update is available, and the
+        release assets with their URLs.
+    """
+    client = _client(port=0)
+    try:
+        installed = client.run("GetAddOnVersion", {}, tapir=True)
+    except ArchicadError as exc:
+        raise ScriptError(f"Tapir is not answering: {exc.message}") from exc
+    current = str((installed or {}).get("version") or "")
+    release = scripts_module.latest_release()
+    return {"installed": current, "latest": release["version"],
+            "updateAvailable": bool(current) and current != release["version"],
+            "publishedAt": release["publishedAt"], "releaseUrl": release["url"],
+            "assets": release["assets"][:12],
+            "note": "Update in Archicad: Options > Add-On Manager, or run the Tapir Installer."}
 
 
 # --------------------------------------------------------------------------- #

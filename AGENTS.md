@@ -12,7 +12,7 @@ An MCP server for Archicad. It bundles a generated catalogue of every Archicad c
 
 ```bash
 pip install -e ".[dev,plan]"
-python -m pytest -q                     # 102 tests, uses tests/fake_archicad.py
+python -m pytest -q                     # 120 tests, uses tests/fake_archicad.py
 python -m archicad_mcp_hub doctor       # environment check
 python scripts/build_catalog.py         # regenerate the catalogue from Tapir
 python scripts/build_bundle.py          # release/*.mcpb
@@ -38,6 +38,12 @@ python scripts/build_bundle.py          # release/*.mcpb
 - **PDF and JPG are optional.** They need `archicad-mcp-hub[plan]` (svglib, reportlab,
   pypdfium2). SVG works without it; anything else must raise `PlanError` with the install
   command rather than a bare ImportError. Tests that need the extra use `@needs_plan`.
+- **A script's own header decides its risk.** `archicad_script_run` reads `changes` from the
+  `# /// tapir` block; `read-only` runs freely, anything else (or unknown) needs `confirm=true`.
+  Never install an add-on from a tool: `archicad_tapir_update` reports versions and links only.
+- **The script index is generated.** `data/tapir_scripts.json` comes from
+  `scripts/build_tapir_scripts_index.py` (Tapir archive + three community repos); do not edit it
+  by hand, and keep downloads on demand - the index stores URLs, not code.
 - **Document safety changes** in `docs/SECURITY.md` and in the tool docstring: the model reads
   the docstrings, and they are the only place it learns the rules.
 

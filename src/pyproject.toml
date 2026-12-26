@@ -1,0 +1,56 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "archicad-mcp-hub"
+version = "1.0.0"
+description = "MCP server for Archicad: every Tapir command, every JSON API command and every menu action, from Codex, ChatGPT, Claude or Cursor."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "archicad-mcp-hub contributors" }]
+keywords = ["archicad", "bim", "mcp", "ai", "tapir", "graphisoft", "codex", "chatgpt"]
+classifiers = [
+  "Development Status :: 5 - Production/Stable",
+  "Intended Audience :: End Users/Desktop",
+  "License :: OSI Approved :: MIT License",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Topic :: Scientific/Engineering :: Visualization",
+]
+dependencies = ["mcp>=1.2"]
+
+[project.urls]
+Homepage = "https://github.com/privne-sketch/archicad-mcp-hub"
+Documentation = "https://github.com/privne-sketch/archicad-mcp-hub#readme"
+
+[project.scripts]
+archicad-hub = "archicad_mcp_hub.__main__:main"
+
+[project.optional-dependencies]
+# Desktop control (screenshots, mouse, keyboard) is optional: the Archicad-only
+# installation stays small, and the extra is installed only by those who want it.
+desktop = ["pyautogui>=0.9.54", "mss>=9.0", "Pillow>=10.0"]
+# Plan sheets (PDF, JPG, PNG): svglib + reportlab draw the vector PDF without
+# Cairo, pypdfium2 renders that PDF to a bitmap, Pillow writes the JPEG.
+plan = ["svglib>=1.1", "reportlab>=4.0", "pypdfium2>=4.0", "Pillow>=10.0"]
+dev = ["pytest>=8", "pytest-asyncio>=0.23", "ruff>=0.6", "archicad-mcp-hub[plan]"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/archicad_mcp_hub"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src", "scripts", "docs", "tests", "README.md", "LICENSE"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+
+[tool.ruff]
+line-length = 110
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+ignore = ["E501"]
