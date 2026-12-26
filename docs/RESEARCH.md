@@ -118,7 +118,17 @@ pydantic, единый `unified_api` (`official/` + `tapir/`).
 нет настройки клиентов, нет меню-каталога.
 
 **Что взято.** Идеи dry-run, журнала, undo и read-only; набор curated-сценариев
-(переработан и расширен до 12 инструментов).
+(переработан и расширен до 14 инструментов).
+
+**Почему у нас 14 curated-инструментов, а у joacos 30.** У joacos каждая команда из списка —
+отдельный инструмент: его generic-режим `all` кладёт в контекст ~250 описаний, поэтому
+основной путь — готовые инструменты. У нас все 848 команд Tapir вызываются через один
+`archicad_run_command` (валидация по схеме, dry-run, подтверждение записи), и отдельные
+инструменты появились только там, где одной команды мало: `archicad_model_summary` — это
+`GetAllElements` + `API.GetTypesOfElements` + `GetStories` + `GetSelectedElements` + данные
+проекта, `archicad_list_elements` — `GetAllElements`/`GetElementsByType` с лимитом,
+`archicad_quantities` — несколько команд с агрегацией. Все 30 команд joacos в нашем каталоге
+есть: 9 из них покрыты готовыми инструментами, остальные 21 вызываются через generic.
 
 ---
 
@@ -191,12 +201,12 @@ pydantic, единый `unified_api` (`official/` + `tapir/`).
 | Задача | Кто делал это лучше | Что реализовано в archicad-mcp-hub |
 |---|---|---|
 | Полный каталог команд со схемами | Tapir + SzamosiMate | 921 команда, схемы самодостаточны, поиск по 4 полям |
-| Компактный набор инструментов | SzamosiMate (5) + joacos (30) | 37 инструментов: 4 discovery + 3 generic + 14 curated + 9 desktop + 2 плановых + 5 скриптовых |
+| Компактный набор инструментов | SzamosiMate (5) + joacos (30) | 41 инструмент: 4 discovery + 3 generic + 14 curated + 9 desktop + 2 плановых + 5 скриптовых + 4 голосовых |
 | Нативные меню | SzamosiMate | 1252 действия, поиск и запуск по стабильному id |
 | Dry-run и журнал | joacos | dry-run с валидацией по схеме, JSONL-журнал, undo через меню 769 |
 | Режимы безопасности | joacos (read-only) | read-only / confirm-writes / full + обязательное подтверждение деструктива |
 | Установка клиентов | Qubydata (только Claude) | Codex, ChatGPT, Claude, Cursor, VS Code, Windsurf, Gemini одной командой |
-| Тесты | t3lab | 120 тестов, фейковый Archicad, проверка реального MCP-handshake |
+| Тесты | t3lab | 143 теста, фейковый Archicad, проверка реального MCP-handshake |
 
 Чего не стал делать намеренно:
 
