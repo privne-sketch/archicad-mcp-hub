@@ -132,6 +132,28 @@ def run() -> dict:
     except Exception as exc:  # pragma: no cover
         results.append(_check("scripts", False, str(exc), "warn"))
 
+    try:
+        from . import voice as voice_module
+
+        state = voice_module.status()
+        if not state.get("enabled"):
+            results.append(_check("voice", False, "Off (ARCHICAD_MCP_VOICE=0)", "warn"))
+        elif state.get("clients"):
+            results.append(_check(
+                "voice", True,
+                f"{state['clients']} browser page(s) connected at {state['bridge']}, "
+                f"language {state['lang']}",
+            ))
+        else:
+            results.append(_check(
+                "voice", False,
+                "No page connected. Run `archicad-hub voice` and open the printed URL "
+                "in Chrome or Edge to speak and to hear answers.",
+                "warn",
+            ))
+    except Exception as exc:  # pragma: no cover
+        results.append(_check("voice", False, str(exc), "warn"))
+
     configured = [client for client in CLIENTS if config_path(client).exists()]
     results.append(_check(
         "clients",

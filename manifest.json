@@ -3,8 +3,8 @@
   "name": "archicad-hub",
   "display_name": "Archicad Hub",
   "version": "1.0.0",
-  "description": "Everything Archicad can do, as MCP tools: 921 commands, 1252 menu actions, plus opt-in desktop control.",
-  "long_description": "Local MCP server for a running Archicad 25-30 instance.\n\nBundles a catalogue of 848 Tapir add-on commands and 73 built-in JSON API commands, each with a full JSON Schema, plus 1252 native menu actions. The model searches the catalogue, reads the exact schema of a command, then runs it.\n\nIncludes 12 curated tools for everyday work (model summary, quantities, model checks, walls, columns, slabs, IFC export, publishing), dry-run with parameter validation, a change journal and undo through Archicad's own undo stack.\n\nSafety modes: read-only, confirm-writes (default), full. Commands that change the project require confirm=true, destructive commands always do.\n\nProject names, paths and model data are sent to the MCP client. Requires Archicad running on this machine; writing to the model also requires the free Tapir add-on.\n\nDesktop control is optional and off by default: set ARCHICAD_MCP_DESKTOP=1 and install archicad-mcp-hub[desktop] to let the agent take screenshots and use the mouse for dialogs and palettes that have no API. Looking is free; clicking, dragging and typing require confirm=true, and moving the pointer to a screen corner aborts the next action.",
+  "description": "Everything Archicad can do, as MCP tools: 921 commands, 1252 menu actions, opt-in desktop control and voice.",
+  "long_description": "Local MCP server for a running Archicad 25-30 instance.\n\nBundles a catalogue of 848 Tapir add-on commands and 73 built-in JSON API commands, each with a full JSON Schema, plus 1252 native menu actions. The model searches the catalogue, reads the exact schema of a command, then runs it.\n\nIncludes 14 curated tools for everyday work (model summary, quantities, model checks, walls, columns, slabs, IFC export, publishing), dry-run with parameter validation, a change journal and undo through Archicad's own undo stack.\n\nSafety modes: read-only, confirm-writes (default), full. Commands that change the project require confirm=true, destructive commands always do.\n\nProject names, paths and model data are sent to the MCP client. Requires Archicad running on this machine; writing to the model also requires the free Tapir add-on.\n\nVoice is on by default: `archicad-hub voice` opens a local page in Chrome or Edge that turns speech into text and text into speech, so the agent can answer aloud and ask the user questions by voice (archicad_voice_say, archicad_voice_ask, archicad_voice_listen). No Python audio dependencies: the browser does the recognition and synthesis.\n\nDesktop control is optional and off by default: set ARCHICAD_MCP_DESKTOP=1 and install archicad-mcp-hub[desktop] to let the agent take screenshots and use the mouse for dialogs and palettes that have no API. Looking is free; clicking, dragging and typing require confirm=true, and moving the pointer to a screen corner aborts the next action.",
   "author": {
     "name": "archicad-mcp-hub contributors",
     "url": "https://github.com/privne-sketch/archicad-mcp-hub"
@@ -28,7 +28,9 @@
     "mcp",
     "openbim",
     "screenshots",
-    "tapir"
+    "speech",
+    "tapir",
+    "voice"
   ],
   "server": {
     "type": "uv",
@@ -195,6 +197,22 @@
     {
       "name": "archicad_tapir_update",
       "description": "Compare the installed Tapir add-on with the newest release."
+    },
+    {
+      "name": "archicad_voice_status",
+      "description": "Voice bridge: is a browser page connected for speech in and speech out?"
+    },
+    {
+      "name": "archicad_voice_listen",
+      "description": "Record the user's microphone and return the transcript."
+    },
+    {
+      "name": "archicad_voice_say",
+      "description": "Speak text aloud through the user's speakers."
+    },
+    {
+      "name": "archicad_voice_ask",
+      "description": "Ask a question aloud and wait for the user's spoken answer."
     }
   ],
   "compatibility": {

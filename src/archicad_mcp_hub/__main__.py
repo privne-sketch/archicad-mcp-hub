@@ -6,6 +6,8 @@
     archicad-hub setup codex
     archicad-hub doctor              # what is installed, running, configured
     archicad-hub catalog --search wall --group "Element Commands"
+    archicad-hub voice               # push-to-talk page: speech in, speech out
+    archicad-hub voice ask "Какой этаж?"
     archicad-hub uninstall cursor
 """
 
@@ -42,7 +44,18 @@ def build_parser() -> argparse.ArgumentParser:
     setup.add_argument("clients", nargs="*", default=[], help="codex chatgpt claude cursor vscode windsurf gemini")
     setup.add_argument("--all", action="store_true", help="Configure every supported client")
 
-    sub.add_parser("doctor", help="Check Python, catalogue, Archicad, desktop, plan sheets and client configs")
+    sub.add_parser("doctor", help="Check Python, catalogue, Archicad, desktop, plan sheets, voice and client configs")
+
+    voice = sub.add_parser("voice", help="Voice: speak, listen and ask through the browser")
+    voice.add_argument("action", nargs="?", default=None, choices=["say", "ask", "status"])
+    voice.add_argument("text", nargs="?", default="")
+    voice.add_argument("--port", type=int, default=None, help="Bridge port (default 8766)")
+    voice.add_argument("--lang", default=None, help="Speech language, e.g. ru-RU or en-US")
+    voice.add_argument("--timeout", type=float, default=None, help="Seconds to wait for speech")
+    voice.add_argument("--no-browser", action="store_true", help="Do not open the page yourself")
+    voice.add_argument("--no-copy", action="store_true", help="Do not copy speech to the clipboard")
+    voice.add_argument("--type", dest="type_text", action="store_true",
+                       help="Paste each phrase into the focused window and press Enter")
 
     catalog = sub.add_parser("catalog", help="Inspect the bundled command catalogue")
     catalog.add_argument("--search", default="")
@@ -88,6 +101,35 @@ def main(argv: list[str] | None = None) -> int:
         report = doctor.run()
         _print(report)
         return 0 if report["ok"] else 1
+
+    if args.command == "voice":
+        import os
+
+        from . import voice as voice_module
+
+        if args.port is not None:
+            os.environ["ARCHICAD_MCP_VOICE_PORT"] = str(args.port)
+        if args.lang:
+            os.environ["ARCHICAD_MCP_VOICE_LANG"] = args.lang
+        if args.action == "status":
+            _print(voice_module.status())
+            return 0
+        if args.action in ("say", "ask") and not args.text:
+            print(f"Usage: archicad-hub voice {args.action} \"text\"")
+            return 2
+        try:
+            if args.action == "say":
+                _print(voice_module.speak(args.text))
+            elif args.action == "ask":
+                _print(voice_module.ask(args.text, args.timeout or 60))
+            else:
+                return voice_module.run_console(copy=not args.no_copy,
+                                                type_into_window=args.type_text,
+                                                open_browser=not args.no_browser)
+        except voice_module.VoiceError as exc:
+            print(exc)
+            return 1
+        return 0
 
     if args.command == "catalog":
         from .catalog import default_catalog

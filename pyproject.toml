@@ -10,7 +10,7 @@ readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
 authors = [{ name = "archicad-mcp-hub contributors" }]
-keywords = ["archicad", "bim", "mcp", "ai", "tapir", "graphisoft", "codex", "chatgpt"]
+keywords = ["archicad", "bim", "mcp", "ai", "tapir", "graphisoft", "codex", "chatgpt", "voice", "speech"]
 classifiers = [
   "Development Status :: 5 - Production/Stable",
   "Intended Audience :: End Users/Desktop",

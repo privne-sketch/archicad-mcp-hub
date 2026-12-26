@@ -45,6 +45,7 @@ from . import __version__
 from . import desktop as desktop_module
 from . import plan as plan_module
 from . import scripts as scripts_module
+from . import voice as voice_module
 from .archicad import Archicad, ArchicadError, discover
 from .catalog import Catalog, default_catalog
 from .desktop import DesktopError
@@ -52,6 +53,7 @@ from .journal import Journal
 from .plan import PlanError
 from .policy import Policy, PolicyBlocked
 from .scripts import ScriptError
+from .voice import VoiceError
 
 INSTRUCTIONS = """\
 Archicad is running on this machine with a project open. Work with it through these tools.
@@ -79,6 +81,14 @@ Desktop (off unless ARCHICAD_MCP_DESKTOP=1):
   then call again with confirm=true.
 - If a call is refused because the pointer is in a screen corner, that is the
   emergency stop. Ask the user to move the mouse away from the corner.
+
+Voice (browser bridge, on by default):
+- archicad_voice_status says whether a browser page is connected. If none is, tell the user
+  to run `archicad-hub voice` and open the printed URL in Chrome or Edge.
+- archicad_voice_say speaks a short sentence; archicad_voice_listen waits for the user to
+  speak and returns the transcript; archicad_voice_ask speaks a question and returns the
+  spoken answer. Use them when typing is inconvenient or a decision is needed.
+- Voice tools only move text and audio between the user and you; they never touch the project.
 
 Rules:
 - Prefer the curated tools (archicad_model_summary, archicad_list_elements,
@@ -110,7 +120,8 @@ def tool(fn):
     def wrapper(*args, **kwargs):
         try:
             return fn(*args, **kwargs)
-        except (ArchicadError, PolicyBlocked, DesktopError, PlanError, ScriptError) as exc:
+        except (ArchicadError, PolicyBlocked, DesktopError, PlanError, ScriptError,
+                VoiceError) as exc:
             message = exc.message if isinstance(exc, ArchicadError) else str(exc)
             raise ToolError(message) from exc
 
@@ -1020,6 +1031,65 @@ def archicad_tapir_update() -> dict:
             "publishedAt": release["publishedAt"], "releaseUrl": release["url"],
             "assets": release["assets"][:12],
             "note": "Update in Archicad: Options > Add-On Manager, or run the Tapir Installer."}
+
+
+# --------------------------------------------------------------------------- #
+# Voice: speech in, speech out, spoken questions
+# --------------------------------------------------------------------------- #
+@tool
+def archicad_voice_status() -> dict:
+    """Voice bridge: is a browser page connected for speech in and speech out?
+
+    Returns the bridge URL, how many pages are connected and the speech language.
+    A page count of 0 means voice tools will refuse until the user opens the URL.
+    """
+    return _shrink(voice_module.status())
+
+
+@tool
+def archicad_voice_listen(timeout_s: float = 30.0) -> dict:
+    """Record the user's microphone and return what they said.
+
+    The user must have the voice page open (see archicad_voice_status). The page asks
+    for the microphone permission once and shows a recording indicator.
+
+    Args:
+        timeout_s: How long to wait for speech, in seconds (default 30).
+
+    Returns:
+        text, or timedOut=true when the user said nothing in time.
+    """
+    return _shrink(voice_module.listen(timeout_s))
+
+
+@tool
+def archicad_voice_say(text: str) -> dict:
+    """Speak text aloud through the user's speakers.
+
+    Keep it short: one or two sentences. The browser page must be open.
+
+    Args:
+        text: What to say, in the user's language.
+    """
+    return _shrink(voice_module.speak(text))
+
+
+@tool
+def archicad_voice_ask(question: str, timeout_s: float = 60.0) -> dict:
+    """Ask the user a question aloud and wait for the spoken answer.
+
+    Use it instead of guessing when a decision is needed: which storey, which option,
+    whether to continue. The question is spoken, the microphone opens, and the reply
+    comes back as text.
+
+    Args:
+        question: One short question, in the user's language.
+        timeout_s: How long to wait for the answer, in seconds (default 60).
+
+    Returns:
+        question, answer (the transcript), and timedOut=true when nobody answered.
+    """
+    return _shrink(voice_module.ask(question, timeout_s))
 
 
 # --------------------------------------------------------------------------- #

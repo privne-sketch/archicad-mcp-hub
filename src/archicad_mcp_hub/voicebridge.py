@@ -1,0 +1,412 @@
+"""Local voice bridge: the browser is the microphone and the speaker.
+
+Why a browser
+-------------
+An MCP server runs as a background process and cannot count on a microphone stack being
+installed: PortAudio is missing on many Linux machines, Windows needs another API again.
+The browser has already solved this. Chrome, Edge and Safari expose
+
+* ``webkitSpeechRecognition`` — speech to text (Chrome and Edge send the audio to the
+  browser vendor's speech service; the page asks for the microphone permission first),
+* ``speechSynthesis`` — text to speech through the operating system's own voices.
+
+The bridge is a small HTTP server. It serves a push-to-talk page, pushes work to every
+open page over server-sent events and receives their answers. ``archicad_voice_ask``
+speaks a question and waits for the spoken reply; ``archicad-hub voice`` prints what the
+user dictates and copies it to the clipboard.
+"""
+
+from __future__ import annotations
+
+import json
+import queue
+import threading
+import uuid
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Any
+from urllib.parse import parse_qs, urlparse
+
+DEFAULT_LANG = "ru-RU"
+SSE_PING_SECONDS = 15.0
+
+
+class VoiceError(RuntimeError):
+    """The voice bridge could not do what was asked (no page, busy port, no browser)."""
+
+
+PAGE = """<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Голос Archicad</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; min-height: 100vh; display: flex; flex-direction: column;
+         align-items: center; justify-content: center; gap: 18px; background: #101418;
+         color: #e8edf2; font: 18px/1.45 -apple-system, "Segoe UI", Roboto, sans-serif; }
+  h1 { font-size: 22px; font-weight: 600; margin: 0; }
+  #state { min-height: 24px; color: #8fa3b5; }
+  body.online #state { color: #6ee7a8; }
+  #talk { width: 220px; height: 220px; border-radius: 50%; border: 2px solid #2f3b47;
+          background: #1b232c; color: #e8edf2; font-size: 20px; cursor: pointer;
+          transition: transform .08s ease, background .12s ease; }
+  #talk:active { transform: scale(.96); background: #233040; }
+  #talk.recording { background: #7c2d2d; border-color: #e05d5d; }
+  #last { max-width: 720px; min-height: 28px; padding: 0 20px; text-align: center;
+          color: #c9d6e2; }
+  small { color: #6f8296; max-width: 620px; text-align: center; padding: 0 20px; }
+</style>
+</head>
+<body>
+<h1>Голосовой ввод для Archicad</h1>
+<div id="state">Подключение…</div>
+<button id="talk" title="Нажмите и говорите">Нажмите и говорите</button>
+<div id="last"></div>
+<small>Chrome или Edge. Пробел тоже начинает запись. Сказанное печатается в терминале
+и попадает в буфер обмена.</small>
+<script>
+const lang = new URLSearchParams(location.search).get("lang") || "ru-RU";
+const state = document.getElementById("state");
+const last = document.getElementById("last");
+const talk = document.getElementById("talk");
+const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+let recording = false;
+
+function setState(text) {
+  state.textContent = text;
+  talk.classList.toggle("recording", recording);
+}
+
+function speak(text, done) {
+  if (!window.speechSynthesis) { if (done) done(); return; }
+  window.speechSynthesis.cancel();
+  const utterance = new SpeechSynthesisUtterance(text);
+  utterance.lang = lang;
+  utterance.rate = 1.0;
+  utterance.onend = () => { if (done) done(); };
+  utterance.onerror = () => { if (done) done(); };
+  window.speechSynthesis.speak(utterance);
+}
+
+function recognize(onText) {
+  if (!Recognition) {
+    setState("Этот браузер не распознаёт речь. Откройте страницу в Chrome или Edge.");
+    return;
+  }
+  const recognition = new Recognition();
+  recognition.lang = lang;
+  recognition.interimResults = false;
+  recognition.maxAlternatives = 1;
+  recognition.onstart = () => { recording = true; setState("Слушаю…"); };
+  recognition.onresult = (event) => {
+    const text = event.results[0][0].transcript.trim();
+    recording = false;
+    setState("Готов");
+    last.textContent = text;
+    if (text && onText) onText(text);
+  };
+  recognition.onerror = (event) => { recording = false; setState("Не расслышал: " + event.error); };
+  recognition.onend = () => { recording = false; setState("Готов"); };
+  recognition.start();
+}
+
+function post(path, body) {
+  return fetch(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body || {})
+  }).catch(() => {});
+}
+
+const events = new EventSource("/events");
+events.onopen = () => { document.body.classList.add("online"); setState("Готов"); };
+events.onerror = () => {
+  document.body.classList.remove("online");
+  setState("Нет связи с мостом — перезапустите archicad-hub voice");
+};
+events.onmessage = (event) => {
+  const message = JSON.parse(event.data);
+  if (message.type === "speak") {
+    speak(message.text);
+  } else if (message.type === "listen") {
+    recognize((text) => post("/result", { id: message.id, text }));
+  } else if (message.type === "ask") {
+    speak(message.text, () => recognize((text) => post("/result", { id: message.id, text })));
+  }
+};
+
+talk.addEventListener("pointerdown", (event) => {
+  event.preventDefault();
+  recognize((text) => post("/transcript", { text }));
+});
+window.addEventListener("keydown", (event) => {
+  if (event.code !== "Space" || recording) return;
+  event.preventDefault();
+  recognize((text) => post("/transcript", { text }));
+});
+</script>
+</body>
+</html>
+"""
+
+
+class Bridge:
+    """HTTP server that relays speech events between the agent and the browser page."""
+
+    def __init__(self, host: str = "127.0.0.1", port: int = 8766, lang: str = DEFAULT_LANG,
+                 ping_seconds: float = SSE_PING_SECONDS) -> None:
+        self.host = host
+        self.port = int(port)
+        self.lang = lang
+        self.ping_seconds = ping_seconds
+        self._server: ThreadingHTTPServer | None = None
+        self._thread: threading.Thread | None = None
+        self._lock = threading.Lock()
+        self._clients: set[queue.Queue] = set()
+        self._pending: dict[str, tuple[threading.Event, dict[str, Any]]] = {}
+        self._transcripts: queue.Queue[str] = queue.Queue()
+
+    # ---------------------------------------------------------------- lifecycle
+    def start(self) -> Bridge:
+        if self._server is not None:
+            return self
+        try:
+            server = ThreadingHTTPServer((self.host, self.port), _Handler)
+        except OSError as exc:
+            raise VoiceError(
+                f"Cannot listen on {self.host}:{self.port} ({exc}). "
+                "Set ARCHICAD_MCP_VOICE_PORT to a free port."
+            ) from exc
+        server.daemon_threads = True
+        server.bridge = self  # type: ignore[attr-defined]
+        self._server = server
+        self.port = server.server_address[1]
+        self._thread = threading.Thread(
+            target=server.serve_forever, name="archicad-voice-bridge", daemon=True)
+        self._thread.start()
+        return self
+
+    def stop(self) -> None:
+        server, self._server = self._server, None
+        if server is None:
+            return
+        server.shutdown()
+        server.server_close()
+        if self._thread is not None:
+            self._thread.join(timeout=2)
+            self._thread = None
+
+    @property
+    def running(self) -> bool:
+        return self._server is not None
+
+    @property
+    def url(self) -> str:
+        return f"http://{self.host}:{self.port}"
+
+    # ------------------------------------------------------------------- state
+    def clients(self) -> int:
+        with self._lock:
+            return len(self._clients)
+
+    def status(self) -> dict[str, Any]:
+        return {
+            "running": self.running,
+            "bridge": self.url if self.running else None,
+            "clients": self.clients(),
+            "pending": len(self._pending),
+            "lang": self.lang,
+        }
+
+    # ------------------------------------------------------------------- events
+    def _subscribe(self) -> queue.Queue:
+        client: queue.Queue = queue.Queue()
+        with self._lock:
+            self._clients.add(client)
+        return client
+
+    def _unsubscribe(self, client: queue.Queue) -> None:
+        with self._lock:
+            self._clients.discard(client)
+
+    def _publish(self, event: dict[str, Any]) -> int:
+        with self._lock:
+            clients = list(self._clients)
+        for client in clients:
+            client.put(event)
+        return len(clients)
+
+    def speak(self, text: str) -> dict[str, Any]:
+        if not text.strip():
+            raise VoiceError("text is empty.")
+        if not self.clients():
+            raise VoiceError(
+                f"No browser page is connected. Open {self.url} in Chrome or Edge, "
+                "allow the microphone, then try again."
+            )
+        self._publish({"type": "speak", "text": text})
+        return {"ok": True, "chars": len(text), "clients": self.clients(), "bridge": self.url}
+
+    def listen(self, timeout_s: float = 30.0, request_id: str | None = None) -> dict[str, Any]:
+        if not self.clients():
+            raise VoiceError(
+                f"No browser page is connected. Open {self.url} in Chrome or Edge, "
+                "allow the microphone, then try again."
+            )
+        request_id = request_id or uuid.uuid4().hex
+        done: threading.Event = threading.Event()
+        slot: dict[str, Any] = {"text": ""}
+        self._pending[request_id] = (done, slot)
+        self._publish({"type": "listen", "id": request_id, "lang": self.lang})
+        answered = done.wait(timeout=max(0.1, timeout_s))
+        self._pending.pop(request_id, None)
+        return {
+            "ok": answered,
+            "id": request_id,
+            "text": slot["text"] or "",
+            "timedOut": not answered,
+        }
+
+    def ask(self, question: str, timeout_s: float = 60.0,
+            request_id: str | None = None) -> dict[str, Any]:
+        if not question.strip():
+            raise VoiceError("question is empty.")
+        if not self.clients():
+            raise VoiceError(
+                f"No browser page is connected. Open {self.url} in Chrome or Edge, "
+                "allow the microphone, then try again."
+            )
+        request_id = request_id or uuid.uuid4().hex
+        done: threading.Event = threading.Event()
+        slot: dict[str, Any] = {"text": ""}
+        self._pending[request_id] = (done, slot)
+        self._publish({"type": "ask", "id": request_id, "text": question, "lang": self.lang})
+        answered = done.wait(timeout=max(0.1, timeout_s))
+        self._pending.pop(request_id, None)
+        return {
+            "ok": answered,
+            "id": request_id,
+            "question": question,
+            "answer": slot["text"] or "",
+            "timedOut": not answered,
+        }
+
+    def resolve(self, request_id: str | None, text: str) -> bool:
+        if not request_id or request_id not in self._pending:
+            return False
+        done, slot = self._pending[request_id]
+        slot["text"] = (text or "").strip()
+        done.set()
+        return True
+
+    # --------------------------------------------------------------- dictation
+    def push_transcript(self, text: str) -> None:
+        if text and text.strip():
+            self._transcripts.put(text.strip())
+
+    def next_transcript(self, timeout: float = 1.0) -> str | None:
+        try:
+            return self._transcripts.get(timeout=max(0.05, timeout))
+        except queue.Empty:
+            return None
+
+
+class _Handler(BaseHTTPRequestHandler):
+    server_version = "ArchicadVoice/1.0"
+
+    def log_message(self, *args: Any) -> None:  # noqa: D102 - keep the console quiet
+        return
+
+    # ------------------------------------------------------------------- output
+    def _json(self, code: int, payload: dict[str, Any]) -> None:
+        body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _page(self) -> None:
+        body = PAGE.encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _events(self) -> None:
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+        self.send_header("Cache-Control", "no-cache")
+        self.send_header("Connection", "keep-alive")
+        self.end_headers()
+        client = self.server.bridge._subscribe()  # type: ignore[attr-defined]
+        try:
+            self.wfile.write(b": connected\n\n")
+            self.wfile.flush()
+            while True:
+                try:
+                    event = client.get(timeout=self.server.bridge.ping_seconds)  # type: ignore[attr-defined]
+                except queue.Empty:
+                    self.wfile.write(b": ping\n\n")
+                    self.wfile.flush()
+                    continue
+                data = json.dumps(event, ensure_ascii=False)
+                self.wfile.write(f"data: {data}\n\n".encode())
+                self.wfile.flush()
+        except (BrokenPipeError, ConnectionResetError, OSError):
+            pass
+        finally:
+            self.server.bridge._unsubscribe(client)  # type: ignore[attr-defined]
+
+    # -------------------------------------------------------------------- input
+    def do_GET(self) -> None:  # noqa: N802 - http.server API
+        path = urlparse(self.path).path
+        if path == "/":
+            self._page()
+        elif path in ("/health", "/status"):
+            self._json(200, self.server.bridge.status())  # type: ignore[attr-defined]
+        elif path == "/events":
+            self._events()
+        elif path == "/next":
+            timeout = float(parse_qs(urlparse(self.path).query).get("timeout", ["1"])[0])
+            self._json(200, {"text": self.server.bridge.next_transcript(timeout)})  # type: ignore[attr-defined]
+        else:
+            self._json(404, {"ok": False, "error": "not found"})
+
+    def _body(self) -> dict[str, Any]:
+        length = int(self.headers.get("Content-Length") or 0)
+        raw = self.rfile.read(length) if length else b""
+        try:
+            payload = json.loads(raw or b"{}")
+        except json.JSONDecodeError:
+            return {}
+        return payload if isinstance(payload, dict) else {}
+
+    def do_POST(self) -> None:  # noqa: N802 - http.server API
+        bridge = self.server.bridge  # type: ignore[attr-defined]
+        path = urlparse(self.path).path
+        payload = self._body()
+        try:
+            if path == "/result":
+                resolved = bridge.resolve(payload.get("id"), payload.get("text", ""))
+                self._json(200 if resolved else 404, {"ok": resolved})
+            elif path == "/transcript":
+                bridge.push_transcript(payload.get("text", ""))
+                self._json(200, {"ok": True})
+            elif path == "/say":
+                self._json(200, bridge.speak(payload.get("text", "")))
+            elif path == "/listen":
+                self._json(200, bridge.listen(float(payload.get("timeout_s", 30)),
+                                              payload.get("id")))
+            elif path == "/ask":
+                self._json(200, bridge.ask(payload.get("question", ""),
+                                           float(payload.get("timeout_s", 60)),
+                                           payload.get("id")))
+            else:
+                self._json(404, {"ok": False, "error": "not found"})
+        except VoiceError as exc:
+            self._json(409, {"ok": False, "error": str(exc), "bridge": bridge.url})
+        except (TypeError, ValueError) as exc:
+            self._json(400, {"ok": False, "error": str(exc)})
