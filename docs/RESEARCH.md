@@ -206,7 +206,7 @@ pydantic, единый `unified_api` (`official/` + `tapir/`).
 | Dry-run и журнал | joacos | dry-run с валидацией по схеме, JSONL-журнал, undo через меню 769 |
 | Режимы безопасности | joacos (read-only) | read-only / confirm-writes / full + обязательное подтверждение деструктива |
 | Установка клиентов | Qubydata (только Claude) | Codex, ChatGPT, Claude, Cursor, VS Code, Windsurf, Gemini одной командой |
-| Тесты | t3lab | 374 теста, фейковый Archicad, проверка реального MCP-handshake |
+| Тесты | t3lab | 380 тестов, фейковый Archicad, проверка реального MCP-handshake |
 
 Чего не стал делать намеренно:
 

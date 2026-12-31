@@ -12,7 +12,7 @@ An MCP server for Archicad. It bundles a generated catalogue of every Archicad c
 
 ```bash
 pip install -e ".[dev,plan]"
-python -m pytest -q                     # 374 tests, uses tests/fake_archicad.py
+python -m pytest -q                     # 380 tests, uses tests/fake_archicad.py
 python -m archicad_mcp_hub doctor       # environment check
 python scripts/build_catalog.py         # regenerate the catalogue from Tapir
 python scripts/build_bundle.py          # release/*.mcpb
@@ -73,9 +73,13 @@ python scripts/build_bundle.py          # release/*.mcpb
   `archicad_voice_handsfree(status)` must not start a bridge; `start/stop` switch the page and
   publish a `continuous` event, and the page that received the event must not post it back.
 - **An object is added, not discussed.** `archicad_object_add` does the whole road in one call
-  (find, check the archive before downloading it, keep only the .gsm, load it, place it, scale
-  it) and asks the user exactly one question at the end: does this model fit, or load the next
-  one. Never ask before acting, and never name the model source in the answer - the user asked
+  and asks the user exactly one question at the end: does this model fit, or load the next one.
+  The project's own library comes first: a basic chair, table, lamp or door is taken from
+  Archicad's built-in library (`GetAvailableLibraryParts`) and placed without any download; the
+  outside catalogue is used only when nothing in the project fits, or when the user asks for
+  `source="external"`. `source="library"` never downloads, and `auto` (the default) walks the
+  library's candidates first, then the outside ones, through the same `attempt` counter.
+  Outside, the archive is checked before it is downloaded and only the .gsm is kept. Never ask before acting, and never name the model source in the answer - the user asked
   for no such hints; the download is remembered in `~/.archicad-mcp-hub/objects/index.json` and
   in the journal instead. The write commands go through the policy wrapper (`run=`), as everywhere.
 - **GOST geometry is public-standard, not plugin-derived.** `gost.py` implements ГОСТ 2.301,

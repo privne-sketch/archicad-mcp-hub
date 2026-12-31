@@ -1979,61 +1979,151 @@ def archicad_voice_handsfree(action: str = "start", device: str = "", timeout_s:
 @tool
 def archicad_object_add(object: str, attempt: int = 0, x: float = 0.0, y: float = 0.0,
                         z: float = 0.0, place: bool = True, scale: bool = True,
-                        replace: bool = True, confirm: bool = False, port: int = 0) -> dict:
-    """Put a ready-made object into the project: a chair, a lamp, a door, a plant.
+                        replace: bool = True, source: str = "auto", confirm: bool = False,
+                        port: int = 0) -> dict:
+    """Put an object into the project - from its own library first, from outside only if needed.
 
-    One call walks the whole road: finds the model by name, checks that the archive really holds
-    an Archicad library part **before** downloading it, keeps only the ``.gsm``, puts it into the
-    embedded library, places an instance and scales it to a sane size. No questions are asked on
-    the way: the answer carries the element and one question for the user - does this model fit,
-    or load the next one?
+    The project's library comes first: Archicad's built-in library already holds chairs, tables,
+    sofas, lamps, doors and plants, and a matching element is placed **without any download**.
+    Only when nothing in the project fits (or ``source="external"`` is asked for) does the call go
+    to the outside: it finds the model by name, checks that the archive really holds an Archicad
+    library part **before** downloading it, keeps only the ``.gsm``, puts it into the embedded
+    library, places an instance and scales it to a sane size.
+
+    No questions are asked on the way: the answer carries the element and one question for the
+    user - does this model fit, or load the next one?
 
     Args:
         object: What to place, in plain words: "кресло", "настольная лампа", "дверь",
             "кухонный стол". English names work too: "armchair", "floor lamp".
-        attempt: Which candidate to take: 0 is the best match, 1 the next one, and so on. Load
-            the next model when the user says this one does not fit.
+        attempt: Which candidate to take: 0 is the best match, 1 the next one, and so on. The
+            candidates of the project's library come first, then the outside ones. Load the next
+            model when the user says this one does not fit.
         x, y, z: Where to place it, metres; the floor plan origin by default.
         place: Place an instance; false only loads the model into the project's library.
         scale: Bring the model to a sane size when it is clearly too big or too small (a model
             authored in millimetres would otherwise stand 900 metres tall).
         replace: When the next model is loaded, delete the element the previous one became.
+        source: auto (the project's library first, outside only if nothing fits), library (the
+            project's library only), external (an outside model, even if the library has one).
         confirm: Agreement to change the project, as for any write.
         port: Archicad instance, 0 for the one that is running.
 
     Returns:
-        ``model`` (name, size, library part), ``element`` (guid, position), ``dimensions`` before
-        and after scaling, ``scale`` (factor, parameters), ``skipped`` models with the reason,
-        ``replaced`` guid, and ``question`` with ``nextAttempt`` - what to ask the user.
+        ``model`` (name, size, library part, ``from``: library or catalog), ``element`` (guid and
+        position), ``dimensions`` before and after scaling, ``scale`` (factor, parameters),
+        ``skipped`` models with the reason, ``replaced`` guid, and ``question`` with
+        ``nextAttempt`` - what to ask the user.
     """
     query = str(object).strip()
     if not query:
         raise ArchicadError("Назовите объект: например «кресло», «настольная лампа» или «дверь».")
+    origin = str(source or "auto").strip().casefold()
+    if origin not in ("auto", "library", "external"):
+        raise ArchicadError(f"Неизвестный source '{source}'. Выберите: auto, library, external.")
     client = _client(port)
+
+    def run(command: str, params: dict) -> dict:
+        return _run_tapir(command, params, port=port, confirm=confirm)["result"]
+
+    # 1. The project's own library: a built-in chair needs no download at all.
+    matches = (objects_module.find_in_library(client, query, run=run)
+               if origin in ("auto", "library") else [])
+    index = max(0, int(attempt))
+    replaced = None
+
+    def drop_previous() -> str | None:
+        """Убрать элемент, которым стала предыдущая модель этого же запроса."""
+        removed = None
+        if not replace:
+            return None
+        for row in objects_module.load_index():
+            if row.get("query") == query and row.get("elementGuid"):
+                if objects_module.delete(client, row["elementGuid"], run=run):
+                    removed = row["elementGuid"]
+                row["elementGuid"] = None
+                objects_module.remember(row)
+        return removed
+
+    def finish(model: dict, element: dict, record: dict | None, skipped: list[dict],
+               remaining: list[str]) -> dict:
+        before = objects_module.measure(client, element["guid"], run=run) if element else {}
+        factor = (objects_module.scale_factor(before, objects_module.expected_size(query))
+                  if scale and before else 1.0)
+        scaling: dict = {"applied": False, "factor": 1.0, "parameters": [],
+                         "note": "Размер уже разумный: масштаб не менялся."}
+        after = before
+        if factor != 1.0:
+            scaling = objects_module.scale(client, element["guid"], factor, run=run)
+            after = (objects_module.measure(client, element["guid"], run=run)
+                     if scaling["applied"] else before)
+        if not element:
+            scaling = {"applied": False, "factor": 1.0, "parameters": [],
+                       "note": "Экземпляр не размещался: модель только загружена в библиотеку."}
+        if record is not None:
+            record["elementGuid"] = (element or {}).get("guid")
+            record["query"] = query
+            objects_module.remember(record)
+        _record("object:add", "Objects", client.port, "ok",
+                meta={"model": model["name"], "from": model["from"],
+                      "guid": (element or {}).get("guid")})
+        return _shrink({
+            "model": model,
+            "element": element or None,
+            "replaced": replaced,
+            "dimensions": {"before": before or None, "after": after or None},
+            "scale": scaling,
+            "skipped": skipped,
+            "question": ("Подходит эта модель, или загрузить следующую?" if remaining
+                         else "Подходит эта модель?"),
+            "nextAttempt": (index + 1) if remaining else None,
+            "alternatives": remaining[:3],
+            "hint": ("Скажите пользователю, что модель добавлена. Если она не подходит, вызовите "
+                     "archicad_object_add с тем же object и attempt="
+                     + (str(index + 1) if remaining else "нет") + "."),
+        })
+
+    if index < len(matches):
+        match = matches[index]
+        replaced = drop_previous()
+        element: dict = {}
+        if place:
+            element = objects_module.place_from_library(client, match, float(x), float(y),
+                                                        float(z), run=run)
+        model = {"name": match["name"], "sizeMB": None, "libraryPart": match["name"],
+                 "from": "library"}
+        remaining = [item["name"] for item in matches[index + 1:]]
+        return finish(model, element, None, [], remaining)
+
+    if origin == "library":
+        raise ArchicadError(
+            f"В библиотеке проекта не нашлось элемента для «{query}». Вызовите инструмент с "
+            "source='external', чтобы взять модель снаружи.")
+
+    # 2. Nothing in the project fits: the outside catalogue, checked before it is downloaded.
     candidates = objects_module.search(query)
     if not candidates:
         raise ArchicadError(
-            f"Модель «{query}» не нашлась. Назовите вещь иначе или по-английски "
-            "(chair, table, lamp, door): каталог моделей англоязычный.")
-
-    index = max(0, int(attempt))
+            f"Модель «{query}» не нашлась ни в библиотеке проекта, ни снаружи. Назовите вещь "
+            "иначе или по-английски (chair, table, lamp, door).")
     skipped: list[dict] = []
     chosen: dict = {}
-    while index < len(candidates):
-        info = objects_module.card(candidates[index]["id"])
+    outside = index - len(matches)
+    while outside < len(candidates):
+        info = objects_module.card(candidates[outside]["id"])
         if not info["hasGsm"]:
             skipped.append({"name": info["name"], "why": "нет библиотечного элемента Archicad"})
-            index += 1
+            outside += 1
             continue
         target = objects_module.download_target(info["downloadUrl"])
         if objects_module.archive_has_gsm(target) is False:
             skipped.append({"name": info["name"], "why": "в архиве нет .gsm"})
-            index += 1
+            outside += 1
             continue
-        record = objects_module.download(candidates[index]["id"], info["name"], zip_url=target)
+        record = objects_module.download(candidates[outside]["id"], info["name"], zip_url=target)
         if not objects_module.gsm_is_valid(record["gsm"]):
             skipped.append({"name": info["name"], "why": "файл .gsm повреждён"})
-            index += 1
+            outside += 1
             continue
         chosen = {**info, **record}
         break
@@ -2041,62 +2131,16 @@ def archicad_object_add(object: str, attempt: int = 0, x: float = 0.0, y: float 
         detail = "; ".join(f"{item['name']} — {item['why']}" for item in skipped)
         raise ArchicadError("Подходящей модели не нашлось" + (f": {detail}" if detail else "."))
 
-    def run(command: str, params: dict) -> dict:
-        return _run_tapir(command, params, port=port, confirm=confirm)["result"]
-
-    replaced = None
-    if replace:  # the model the user rejected must not stay in the project
-        for row in objects_module.load_index():
-            if row.get("query") == query and row.get("elementGuid"):
-                if objects_module.delete(client, row["elementGuid"], run=run):
-                    replaced = row["elementGuid"]
-                row["elementGuid"] = None
-                objects_module.remember(row)
-
+    replaced = drop_previous()
     library = objects_module.add_to_library(client, chosen["gsm"], run=run)
-    element: dict = {}
-    before: dict = {}
-    after: dict = {}
-    scaling: dict = {"applied": False, "factor": 1.0, "parameters": [],
-                     "note": "Экземпляр не размещался: модель только загружена в библиотеку."}
+    element = {}
     if place:
         element = objects_module.place(client, library["name"], float(x), float(y), float(z),
                                        run=run)
-        before = objects_module.measure(client, element["guid"], run=run)
-        factor = (objects_module.scale_factor(before, objects_module.expected_size(query))
-                  if scale and before else 1.0)
-        if factor != 1.0:
-            scaling = objects_module.scale(client, element["guid"], factor, run=run)
-            after = (objects_module.measure(client, element["guid"], run=run)
-                     if scaling["applied"] else before)
-        else:
-            after = before
-            scaling = {"applied": False, "factor": 1.0, "parameters": [],
-                       "note": "Размер уже разумный: масштаб не менялся."}
-        chosen["elementGuid"] = element["guid"]
-    chosen["query"] = query
-    chosen["attempt"] = index
-    objects_module.remember(chosen)
-    _record("object:add", "Objects", client.port, "ok",
-            meta={"model": chosen["name"], "guid": chosen.get("elementGuid")})
-
-    remaining = [item["name"] for item in candidates[index + 1:]]
-    return _shrink({
-        "model": {"name": chosen["name"], "sizeMB": chosen.get("sizeMB"),
-                  "libraryPart": library["name"]},
-        "element": element or None,
-        "replaced": replaced,
-        "dimensions": {"before": before or None, "after": after or None},
-        "scale": scaling,
-        "skipped": skipped,
-        "question": ("Подходит эта модель, или загрузить следующую?" if remaining
-                     else "Подходит эта модель?"),
-        "nextAttempt": (index + 1) if remaining else None,
-        "alternatives": remaining[:3],
-        "hint": ("Скажите пользователю, что модель добавлена. Если она не подходит, вызовите "
-                 "archicad_object_add с тем же object и attempt="
-                 + (str(index + 1) if remaining else "нет") + "."),
-    })
+    model = {"name": chosen["name"], "sizeMB": chosen.get("sizeMB"),
+             "libraryPart": library["name"], "from": "catalog"}
+    remaining = [item["name"] for item in candidates[outside + 1:]]
+    return finish(model, element, chosen, skipped, remaining)
 
 
 # --------------------------------------------------------------------------- #

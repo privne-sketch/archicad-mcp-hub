@@ -320,7 +320,7 @@ def archicad_with_libraries(archicad, monkeypatch):
                         "zMin": 0.0, "zMax": 900.0},
              "after": {"xMin": -0.45, "xMax": 0.45, "yMin": -0.4, "yMax": 0.4,
                        "zMin": 0.0, "zMax": 0.9}}
-    state = {"scale": 1.0, "deleted": []}
+    state = {"scale": 1.0, "deleted": [], "parts": []}
 
     def dispatch(payload):
         name = (payload.get("parameters") or {}).get("addOnCommandId", {}).get("commandName", "")
@@ -329,9 +329,7 @@ def archicad_with_libraries(archicad, monkeypatch):
         if name == "ReloadLibraries":
             return {"succeeded": True, "result": {}}
         if name == "GetAvailableLibraryParts":
-            return {"succeeded": True, "result": {"libraryParts": [
-                {"guid": "g1", "index": 1, "documentName": "Model", "fileName": "model.gsm",
-                 "typeId": "Object"}]}}
+            return {"succeeded": True, "result": {"libraryParts": state["parts"]}}
         if name == "CreateObjects":
             return {"succeeded": True, "result": {"elements": [
                 {"elementId": {"guid": "aaaaaaaa-0000-4000-8000-000000000001"}}]}}
@@ -419,6 +417,81 @@ def test_object_add_does_not_tell_where_the_model_came_from(models, archicad_wit
 def test_object_tool_is_registered():
     names = {tool.name for tool in asyncio.run(server.mcp.list_tools())}
     assert "archicad_object_add" in names
+
+
+# --------------------------------------------------------------------------- #
+# The project's own library comes first
+# --------------------------------------------------------------------------- #
+class _Client:
+    def __init__(self, parts):
+        self.parts = parts
+
+    def run(self, name, params=None, tapir=False):  # noqa: ANN001
+        return {"libraryParts": self.parts}
+
+
+PARTS = [
+    {"guid": "g1", "index": 1, "documentName": "Armchair 01", "fileName": "Armchair 01.gsm",
+     "typeId": "Object"},
+    {"guid": "g2", "index": 2, "documentName": "Chair 01", "fileName": "Chair 01.gsm",
+     "typeId": "Object"},
+    {"guid": "g3", "index": 3, "documentName": "Chair Macro", "fileName": "Chair Macro.gsm",
+     "typeId": "Macro"},
+    {"guid": "g4", "index": 4, "documentName": "Lamp 01", "fileName": "Lamp 01.gsm",
+     "typeId": "Lamp"},
+]
+
+
+def test_find_in_library_matches_by_name_and_skips_unplaceable_parts():
+    found = objects.find_in_library(_Client(PARTS), "кресло")
+    assert [row["name"] for row in found] == ["Armchair 01"]
+    assert found[0]["typeId"] == "Object" and found[0]["fileName"] == "Armchair 01.gsm"
+    assert [row["name"] for row in objects.find_in_library(_Client(PARTS), "стул")] == ["Chair 01"]
+    assert [row["name"] for row in objects.find_in_library(_Client(PARTS), "лампа")] == ["Lamp 01"]
+    assert objects.find_in_library(_Client(PARTS), "космический корабль") == []
+
+
+def test_object_add_takes_the_project_library_first(models, archicad_with_libraries, monkeypatch):
+    archicad_with_libraries["parts"] = PARTS
+
+    def no_download(*args, **kwargs):  # noqa: ANN002
+        raise AssertionError("the built-in chair must not be downloaded")
+
+    monkeypatch.setattr(objects, "download", no_download)
+    result = call("archicad_object_add", {"object": "кресло", "confirm": True})
+    assert result["model"]["from"] == "library"
+    assert result["model"]["libraryPart"] == "Armchair 01"
+    assert result["element"]["guid"] == "aaaaaaaa-0000-4000-8000-000000000001"
+    assert result["alternatives"] == [] and result["nextAttempt"] is None
+
+
+def test_attempt_walks_from_the_library_to_the_catalogue(models, archicad_with_libraries):
+    archicad_with_libraries["parts"] = PARTS[:1]  # one built-in armchair
+    result = call("archicad_object_add", {"object": "кресло", "attempt": 1, "confirm": True})
+    assert result["model"]["from"] == "catalog"
+    assert result["model"]["name"] == "Armchair"
+    assert result["nextAttempt"] == 2 and result["alternatives"] == ["Chair", "Sofa"]
+
+
+def test_object_add_can_be_told_to_use_the_library_only(models, archicad_with_libraries):
+    result = call("archicad_object_add", {"object": "кресло", "source": "library",
+                                          "confirm": True})
+    assert "В библиотеке проекта не нашлось" in result["error"]
+    assert "source='external'" in result["error"]
+
+
+def test_object_add_can_be_told_to_go_outside(models, archicad_with_libraries):
+    archicad_with_libraries["parts"] = PARTS
+    result = call("archicad_object_add", {"object": "кресло", "source": "external",
+                                          "confirm": True})
+    assert result["model"]["from"] == "catalog"
+    assert result["model"]["name"] == "Armchair"
+
+
+def test_object_add_rejects_an_unknown_source(models, archicad_with_libraries):
+    result = call("archicad_object_add", {"object": "кресло", "source": "everywhere",
+                                          "confirm": True})
+    assert "auto, library, external" in result["error"]
 
 
 # --------------------------------------------------------------------------- #

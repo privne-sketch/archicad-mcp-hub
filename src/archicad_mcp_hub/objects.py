@@ -3,17 +3,20 @@
 «Поставь кресло» — это один запрос, и ответ на него один элемент в модели, а не разговор о том,
 откуда взялся файл. Модуль проходит дорогу целиком:
 
-1. находит кандидатов по названию и категории (:func:`search`);
-2. читает карточку модели и оставляет только те, где действительно есть библиотечный элемент
+1. ищет подходящий элемент в библиотеках самого проекта — встроенная библиотека Archicad
+   идёт первой, и «кресло» из неё ставится без всякой загрузки (:func:`find_in_library`);
+2. если в проекте ничего не подошло (или просят внешнюю модель), находит кандидатов по названию
+   и категории (:func:`search`);
+3. читает карточку модели и оставляет только те, где действительно есть библиотечный элемент
    Archicad (:func:`card`);
-3. **до** загрузки архива заглядывает в его центральную каталог: запрос последних килобайтов
+4. **до** загрузки архива заглядывает в его центральный каталог: запрос последних килобайтов
    показывает, есть ли внутри ``.gsm``, и архив в 30 МБ без нужного файла не качается
    (:func:`archive_has_gsm`);
-4. скачивает архив и распаковывает **только** ``.gsm`` (:func:`download`);
-5. кладёт файл во встроенную библиотеку, обновляет её, размещает экземпляр, измеряет его и
+5. скачивает архив и распаковывает **только** ``.gsm`` (:func:`download`);
+6. кладёт файл во встроенную библиотеку, обновляет её, размещает экземпляр, измеряет его и
    приводит к разумному размеру (:func:`add_to_library`, :func:`place`, :func:`measure`,
    :func:`scale`);
-6. запоминает скачанный архив в локальном индексе (:func:`remember`) — вместе с журналом сервера
+7. запоминает скачанный архив в локальном индексе (:func:`remember`) — вместе с журналом сервера
    это и есть память о том, что уже взято.
 
 В конце пользователь получает один вопрос: подходит эта модель или загрузить следующую.
@@ -239,6 +242,11 @@ def categories_of(query: str) -> list[int]:
     return sorted(matched, key=lambda category: (-matched[category], category))
 
 
+def _has_stem(lowered: str, stem: str) -> bool:
+    """Начинается ли слово названия с этой основы: «armchair» — не «chair»."""
+    return bool(stem) and re.search(rf"(?<![a-z]){re.escape(stem)}", lowered) is not None
+
+
 def _stems(query: str) -> tuple[str, ...]:
     """Английские основы, которыми каталог называет то, что названо в запросе."""
     words = re.findall(r"[a-zа-яё0-9]+", (query or "").casefold())
@@ -255,7 +263,7 @@ def _score(name: str, query: str, categories: list[int]) -> float:
     if wanted and wanted in lowered:
         return 1.0
     stems = _stems(query)
-    if any(stem and stem in lowered for stem in stems):
+    if any(_has_stem(lowered, stem) for stem in stems):
         return 0.95
     for category in categories:
         if any(word in lowered for word in NAME_WORDS.get(category, ())):
@@ -548,6 +556,59 @@ def _runner(client, run=None):
     return run or (lambda command, params: client.run(command, params, tapir=True))
 
 
+# Типы элементов, которые можно поставить как объект: макросы, картинки и схемы пропускаются.
+PLACEABLE_TYPES = ("Object", "Lamp", "Window", "Door", "Skylight", "OpeningSymbol", "Room", "Label")
+
+
+def library_parts(client, run=None) -> list[dict]:
+    """Все библиотечные элементы, доступные проекту: встроенная библиотека, проектные, BIMcloud."""
+    result = _runner(client, run)("GetAvailableLibraryParts", {}) or {}
+    return [item for item in result.get("libraryParts") or [] if isinstance(item, dict)]
+
+
+def find_in_library(client, query: str, run=None, limit: int = 5) -> list[dict]:
+    """Готовые элементы проекта, подходящие по названию: лучшие первыми.
+
+    Встроенная библиотека Archicad отвечает на «кресло» своим ``Armchair 01`` — и тогда внешняя
+    модель вообще не нужна. Название сравнивается с теми же основами, что и каталог (:func:`_stems`).
+    """
+    wanted = (query or "").casefold().strip()
+    stems = _stems(query)
+    scored: list[dict] = []
+    for part in library_parts(client, run=run):
+        if part.get("typeId") not in PLACEABLE_TYPES:
+            continue
+        file_name = str(part.get("fileName") or "")
+        name = str(part.get("documentName") or file_name[:-4] or "")
+        if not name:
+            continue
+        lowered = name.casefold()
+        if wanted and wanted in lowered:
+            score = 1.0
+        elif any(_has_stem(lowered, stem) for stem in stems):
+            score = 0.95
+        else:
+            continue
+        scored.append({"score": score, "name": name, "fileName": file_name,
+                       "typeId": part.get("typeId"), "guid": part.get("guid")})
+    scored.sort(key=lambda row: (-row["score"], len(row["name"]), row["name"]))
+    return scored[:limit]
+
+
+def place_from_library(client, match: dict, x: float = 0.0, y: float = 0.0, z: float = 0.0,
+                       run=None) -> dict:
+    """Разместить готовый элемент проекта: сначала под его именем, затем под именем файла."""
+    last: Exception | None = None
+    for name in (match.get("name"), str(match.get("fileName") or "")[:-4]):
+        if not name:
+            continue
+        try:
+            return place(client, name, x, y, z, run=run)
+        except ObjectError as exc:
+            last = exc
+    raise ObjectError(f"Элемент «{match.get('name')}» не размещён: {last}")
+
+
 def add_to_library(client, gsm_path: str | Path, run=None) -> dict:
     """Положить ``.gsm`` во встроенную библиотеку проекта и обновить её."""
     execute = _runner(client, run)
@@ -663,12 +724,15 @@ __all__ = [
     "download_target",
     "expected_size",
     "find_downloaded",
+    "find_in_library",
     "gsm_is_valid",
     "index_path",
+    "library_parts",
     "load_index",
     "measure",
     "parse_listing",
     "place",
+    "place_from_library",
     "remember",
     "scale",
     "scale_factor",
