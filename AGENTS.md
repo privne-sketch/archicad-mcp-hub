@@ -12,7 +12,7 @@ An MCP server for Archicad. It bundles a generated catalogue of every Archicad c
 
 ```bash
 pip install -e ".[dev,plan]"
-python -m pytest -q                     # 175 tests, uses tests/fake_archicad.py
+python -m pytest -q                     # 211 tests, uses tests/fake_archicad.py
 python -m archicad_mcp_hub doctor       # environment check
 python scripts/build_catalog.py         # regenerate the catalogue from Tapir
 python scripts/build_bundle.py          # release/*.mcpb
@@ -44,6 +44,10 @@ python scripts/build_bundle.py          # release/*.mcpb
 - **The script index is generated.** `data/tapir_scripts.json` comes from
   `scripts/build_tapir_scripts_index.py` (Tapir archive + three community repos); do not edit it
   by hand, and keep downloads on demand - the index stores URLs, not code.
+- **Route before acting.** For a natural-language task call `archicad_route` first and follow its plan;
+  run tool/command steps with `archicad_run_plan`. Use desktop tools only when the router returns
+  `desktop` or the API path has failed, and say so. Never invent missing arguments: the plan's
+  `needsInput` is what to ask the user (by voice with `archicad_voice_ask`).
 - **Voice is a browser bridge, not a model.** `archicad_voice_*` never touches the project:
   `voice.py` talks to `voicebridge.py`, which relays events to an open browser page over SSE.
   `status()` must not start a bridge; `listen/speak/ask` may, and must raise `VoiceError`

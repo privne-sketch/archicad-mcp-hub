@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import difflib
 import functools
+import inspect
 import io
 import json
 import os
@@ -45,6 +46,7 @@ from . import __version__
 from . import desktop as desktop_module
 from . import gost as gost_module
 from . import plan as plan_module
+from . import router as router_module
 from . import schedules as schedules_module
 from . import scripts as scripts_module
 from . import voice as voice_module
@@ -1322,6 +1324,140 @@ def archicad_tep(area: str = "area", groups: dict | None = None, write: bool = F
 
 
 # --------------------------------------------------------------------------- #
+# Routing: one call decides how a task is done
+# --------------------------------------------------------------------------- #
+def _route(text: str) -> dict:
+    return router_module.route(
+        text,
+        catalog_search=lambda query, limit=8: catalog().search(query, limit=limit),
+        scripts_find=lambda query, limit=5: scripts_module.find(query, limit=limit),
+        menu_search=lambda word: archicad_menu_actions.__wrapped__(word, limit=3),
+        desktop_enabled=desktop_module.desktop_enabled,
+    )
+
+
+_ROUTED_TOOLS: dict = {}
+
+
+def _run_routed_tool(name: str, arguments: dict, *, port: int, confirm: bool, dry_run: bool) -> dict:
+    """Call a curated tool from a plan: the original function, so policy errors surface."""
+    function = _ROUTED_TOOLS.get(name)
+    if function is None:
+        raise ArchicadError(f"'{name}' cannot be run from a plan; call the tool itself.")
+    original = getattr(function, "__wrapped__", function)
+    kwargs = dict(arguments)
+    parameters = inspect.signature(original).parameters
+    kwargs.setdefault("port", port)
+    if "confirm" in parameters:
+        kwargs["confirm"] = bool(confirm) or bool(kwargs.get("confirm"))
+    if "dry_run" in parameters:
+        kwargs.setdefault("dry_run", dry_run)
+    return original(**kwargs)
+
+
+@tool
+def archicad_route(task: str, execute: bool = False, port: int = 0, confirm: bool = False,
+                   dry_run: bool = False) -> dict:
+    """Choose the cheapest reliable way to do a task and return the plan.
+
+    The router reads the request (Russian or English), gathers candidates - curated tools,
+    a command sequence, a ready script, a native menu action, computer vision - and scores
+    them by coverage, reliability and model cost. The answer names the path, the steps with
+    their arguments, what is missing, the cost and the alternatives. A spoken command goes
+    here verbatim: "построй стены комнаты 5 на 4 метра" becomes one archicad_create_walls call.
+
+    Args:
+        task: What the user wants, in their own words.
+        execute: Run the plan's tool and command steps right away (writes need confirm).
+        port: Archicad instance, 0 for the one that is running.
+        confirm: Required when the plan changes the project.
+        dry_run: Validate the steps without touching Archicad.
+
+    Returns:
+        path (tool, commands, script, menu, desktop, clarify), steps, needsInput, cost,
+        alternatives and, with execute, the results.
+    """
+    if not (task or "").strip():
+        raise ArchicadError("task is empty: say what to do, e.g. 'построй стены комнаты 5 на 4 метра'.")
+    plan = _route(task.strip())
+    if execute and plan["path"] in ("tool", "commands"):
+        if plan["needsInput"]:
+            plan["note"] = "Nothing executed: the plan misses " + "; ".join(plan["needsInput"]) + "."
+        else:
+            plan["result"] = _execute_steps(plan["steps"], port=port, confirm=confirm, dry_run=dry_run)
+            plan["executed"] = True
+    return _shrink(plan)
+
+
+def _execute_steps(steps: list[dict], *, port: int, confirm: bool, dry_run: bool) -> dict:
+    try:
+        return router_module.execute_plan(
+            steps,
+            run_tool=lambda name, arguments: _run_routed_tool(name, arguments, port=port,
+                                                              confirm=confirm, dry_run=dry_run),
+            run_command=lambda name, params: _run_tapir(name, params, port=port, confirm=confirm,
+                                                        dry_run=dry_run),
+            dry_run=dry_run)
+    except (ArchicadError, PolicyBlocked) as exc:
+        message = exc.message if isinstance(exc, ArchicadError) else str(exc)
+        return {"ok": False, "error": message,
+                "note": "Command steps carry no parameters: read archicad_get_command_schema, fill "
+                        "params and run archicad_run_plan again."}
+
+
+@tool
+def archicad_run_plan(steps: list[dict], port: int = 0, confirm: bool = False,
+                      dry_run: bool = False) -> dict:
+    """Run the tool/command steps of a plan in order, stopping at the first failure.
+
+    One model call for many Archicad calls: each item is {"tool": name, "arguments": {...}}
+    or {"command": "TapirName", "params": {...}}. Script, menu and desktop steps are
+    returned as pending: they need archicad_script_run, archicad_run_menu_action or the
+    desktop tools.
+
+    Args:
+        steps: Steps from archicad_route, or written by hand.
+        port: Archicad instance, 0 for the one that is running.
+        confirm: Required when a step changes the project.
+        dry_run: Validate every step without touching Archicad.
+    """
+    if not steps:
+        raise ArchicadError("steps is empty: pass the plan's steps or write your own.")
+    return _shrink(_execute_steps(steps, port=port, confirm=confirm, dry_run=dry_run))
+
+
+@tool
+def archicad_voice_task(timeout_s: float = 30.0, execute: bool = False, confirm: bool = False,
+                        dry_run: bool = False) -> dict:
+    """Listen for a spoken task and route it in one call: what was said and how to do it.
+
+    The user speaks naturally ("построй стены комнаты пять на четыре"); the bridge returns
+    the text, the router decides the mechanism and fills the arguments. With execute=true
+    the tool/command steps run at once (writes need confirm). Answer with archicad_voice_say.
+
+    Args:
+        timeout_s: How long to wait for speech, in seconds (default 30).
+        execute: Run the plan's tool and command steps.
+        confirm: Required when the plan changes the project.
+        dry_run: Validate the steps without touching Archicad.
+
+    Returns:
+        text (the transcript, or timedOut=true), the plan and, with execute, the results.
+    """
+    heard = voice_module.listen(timeout_s)
+    if heard.get("timedOut") or not (heard.get("text") or "").strip():
+        return _shrink({"timedOut": True, "text": "", "plan": None})
+    plan = _route(heard["text"].strip())
+    result = {"timedOut": False, "text": heard["text"], "plan": plan}
+    if execute and plan["path"] in ("tool", "commands"):
+        if plan["needsInput"]:
+            result["note"] = "Nothing executed: the plan misses " + "; ".join(plan["needsInput"]) + "."
+        else:
+            result["result"] = _execute_steps(plan["steps"], port=0, confirm=confirm, dry_run=dry_run)
+    return _shrink(result)
+
+
+# --------------------------------------------------------------------------- #
 # Voice: speech in, speech out, spoken questions
 # --------------------------------------------------------------------------- #
 @tool
@@ -1555,3 +1691,7 @@ def desktop_hotkey(keys: list[str], confirm: bool = False) -> dict:
         raise DesktopError("keys must be a non-empty list of key names.")
     return _desktop_action("hotkey", {"keys": keys},
                            lambda: desktop_module.get_backend().hotkey(list(keys)), confirm=confirm)
+
+
+# Tools a plan may run (archicad_route / archicad_run_plan), resolved once every tool exists.
+_ROUTED_TOOLS.update({name: globals()[name] for name in router_module.TOOLS if name in globals()})
