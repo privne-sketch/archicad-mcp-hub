@@ -1,0 +1,16 @@
+{
+  "skill": "explanatory-note",
+  "title": "Пояснительная записка и общие данные",
+  "layouts": [
+    {"id": "general-data", "title": "Общие данные (ведомости и указания)", "required": true,
+     "keywords": ["общие данные", "ведомост", "указани"], "tip": "Общие указания, ведомость чертежей, ссылочных документов, спецификаций."},
+    {"id": "explanatory-note", "title": "Пояснительная записка", "required": true,
+     "keywords": ["пояснительн", "записк", "тэп"], "tip": "Текст записки с таблицей технико-экономических показателей."},
+    {"id": "tep", "title": "Таблица ТЭП", "required": false,
+     "keywords": ["тэп", "показател"], "tip": "Площади, объём, этажность, коэффициенты — из модели через archicad_tep."}
+  ],
+  "databases": [
+    {"id": "project-info", "title": "Поля Project Info", "required": false, "project_info": true,
+     "tip": "Шифр, наименование объекта, организация — заполняются через SetProjectInfoField."}
+  ]
+}

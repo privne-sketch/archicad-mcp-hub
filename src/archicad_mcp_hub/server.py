@@ -49,6 +49,7 @@ from . import plan as plan_module
 from . import router as router_module
 from . import schedules as schedules_module
 from . import scripts as scripts_module
+from . import skills as skills_module
 from . import voice as voice_module
 from .archicad import Archicad, ArchicadError, discover
 from .catalog import Catalog, default_catalog
@@ -57,6 +58,7 @@ from .journal import Journal
 from .plan import PlanError
 from .policy import Policy, PolicyBlocked
 from .scripts import ScriptError
+from .skills import SkillError
 from .voice import VoiceError
 
 INSTRUCTIONS = """\
@@ -77,6 +79,15 @@ Workflow that works:
    that is the policy doing its job - explain it to the user instead of working
    around it.
 
+Project documentation (skills):
+- Before writing or checking project documentation, read the matching skill:
+  archicad_skills_list shows what is available (AR working drawings, project documentation,
+  explanatory note, interior design project) and archicad_skill_read returns the sheet list,
+  what goes on each sheet, the schedules and the text part.
+- archicad_skill_audit compares a skill's checklist with the open project: which sheets exist,
+  which are missing, and what belongs on the missing ones.
+- The same text is available as resources: archicad://skills and archicad://skills/<name>.
+
 Desktop (off unless ARCHICAD_MCP_DESKTOP=1):
 - desktop_status says whether it is available and why not, if it is not.
 - desktop_screenshot returns the screen as an image plus its size and scale. Mouse
@@ -95,6 +106,8 @@ Voice (browser bridge, on by default):
 - Voice tools only move text and audio between the user and you; they never touch the project.
 
 Rules:
+- For a full project or a documentation set, follow a skill instead of improvising: read it
+  first, audit the project, then build the missing sheets.
 - Prefer the curated tools (archicad_model_summary, archicad_list_elements,
   archicad_quantities, archicad_create_walls ...) for everyday work.
 - Never invent element GUIDs, library part names or attribute indices: read them first
@@ -125,7 +138,7 @@ def tool(fn):
         try:
             return fn(*args, **kwargs)
         except (ArchicadError, PolicyBlocked, DesktopError, PlanError, ScriptError,
-                VoiceError) as exc:
+                SkillError, VoiceError) as exc:
             message = exc.message if isinstance(exc, ArchicadError) else str(exc)
             raise ToolError(message) from exc
 
@@ -1347,7 +1360,8 @@ def _run_routed_tool(name: str, arguments: dict, *, port: int, confirm: bool, dr
     original = getattr(function, "__wrapped__", function)
     kwargs = dict(arguments)
     parameters = inspect.signature(original).parameters
-    kwargs.setdefault("port", port)
+    if "port" in parameters:
+        kwargs.setdefault("port", port)  # skills tools take no port: nothing to point at
     if "confirm" in parameters:
         kwargs["confirm"] = bool(confirm) or bool(kwargs.get("confirm"))
     if "dry_run" in parameters:
@@ -1514,6 +1528,120 @@ def archicad_voice_ask(question: str, timeout_s: float = 60.0) -> dict:
         question, answer (the transcript), and timedOut=true when nobody answered.
     """
     return _shrink(voice_module.ask(question, timeout_s))
+
+
+# --------------------------------------------------------------------------- #
+# Skills: what a complete design project consists of
+# --------------------------------------------------------------------------- #
+def _navigator_items(client) -> list[dict[str, str]]:
+    """Navigator items of the Project Map as {type, name}; empty on older Tapir builds."""
+    try:
+        tree = (client.run("GetNavigatorItemTree", {"navigatorMapId": "ProjectMap"},
+                           tapir=True) or {}).get("navigatorItemTree")
+    except ArchicadError:
+        return []
+    return skills_module.flatten_items(tree)
+
+
+def _project_info_fields(client) -> dict[str, str]:
+    try:
+        fields = (client.run("GetProjectInfoFields", {}, tapir=True) or {}).get("fields", [])
+    except ArchicadError:
+        return {}
+    return {item.get("projectInfoName", ""): item.get("projectInfoValue", "")
+            for item in fields if isinstance(item, dict)}
+
+
+@tool
+def archicad_skills_list() -> dict:
+    """List the bundled project skills: what a complete design project consists of.
+
+    A skill is a short document with the sheet list of a documentation set, what belongs on
+    every sheet, the schedules and the text part. Four are bundled: ar-working-drawings
+    (АР, ГОСТ 21.501), project-documentation (ПП 87, stages П and Р), explanatory-note
+    (пояснительная записка and общие данные), interior-design-project (design project of an
+    interior). Adding a folder under the skills directory adds a skill; nothing else to register.
+
+    Returns:
+        name, description, when to use it, the tools it relies on and the sheets it lists,
+        for every skill.
+    """
+    found = skills_module.load_skills(strict=False)
+    return _shrink({"skills": [item.to_dict() for item in found], "count": len(found),
+                    "errors": found.errors,
+                    "note": ("Some skill folders are broken and were skipped." if found.errors else
+                             "Read one with archicad_skill_read, then check the open project with "
+                             "archicad_skill_audit.")})
+
+
+@tool
+def archicad_skill_read(name: str, part: str = "body") -> dict:
+    """Read one project skill: the sheet list, what goes on each sheet, schedules and text.
+
+    Args:
+        name: Skill name, e.g. ar-working-drawings, project-documentation, explanatory-note,
+            interior-design-project. A near-miss is answered with the closest name.
+        part: body (default) returns SKILL.md; reference returns the long reference;
+            all returns both plus the checklist.
+
+    Returns:
+        name, description, the text, the checklist (sheets to audit) and the MCP tools to use.
+    """
+    skill = skills_module.load_skill(name)
+    part = str(part).lower()
+    if part not in ("body", "reference", "all"):
+        raise ArchicadError(f"Unknown part '{part}'. Choose from: body, reference, all")
+    data: dict[str, Any] = {"name": skill.name, "description": skill.description,
+                            "tools": skill.tools}
+    if part in ("body", "all"):
+        data["content"] = skill.content
+    if part in ("reference", "all") and skill.reference:
+        data["reference"] = skill.reference
+    if part == "all":
+        data["checklist"] = skill.checklist
+    return _shrink(data)
+
+
+@tool
+def archicad_skill_audit(skill: str = "ar-working-drawings", port: int = 0) -> dict:
+    """Check the open project against a skill's checklist of sheets.
+
+    Reads the layout names, the Project Map items and the Project Info fields, then reports
+    which sheets the skill asks for are present, which are missing and what belongs on them.
+    Read-only, nothing is changed.
+
+    Args:
+        skill: Skill to audit against, e.g. ar-working-drawings or interior-design-project.
+        port: Archicad instance, 0 for the one that is running.
+
+    Returns:
+        present and missing sheets with their tips, coverage in percent, and ready=true when
+        every required sheet and document exists.
+    """
+    found = skills_module.load_skill(skill)
+    client = _client(port)
+    layouts = [item.get("name", "") for item in
+               (client.run("GetDatabases", {"types": ["Layout"]}, tapir=True) or {}).get("databases", [])]
+    return _shrink(skills_module.audit(found, layouts, _navigator_items(client),
+                                       _project_info_fields(client)))
+
+
+@mcp.resource("archicad://skills", mime_type="text/markdown",
+              description="Index of the bundled project skills")
+def skills_resource() -> str:
+    """Every skill bundled with the server, with its description and when to use it."""
+    return skills_module.index_text()
+
+
+@mcp.resource("archicad://skills/{name}", mime_type="text/markdown",
+              description="One project skill: sheet list, sheet contents, schedules, text part")
+def skill_resource(name: str) -> str:
+    """The full text of one skill, with its reference appended."""
+    skill = skills_module.load_skill(name)
+    text = skill.content
+    if skill.reference:
+        text += "\n\n---\n\n# Reference\n\n" + skill.reference
+    return text
 
 
 # --------------------------------------------------------------------------- #

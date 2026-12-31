@@ -119,6 +119,11 @@ TOOLS: dict[str, tuple[set[str], set[str] | None]] = {
     "archicad_gost_template": ({"template"}, None),
     "archicad_gost_check_layout": ({"read"}, {"layout"}),
     "archicad_room_elevations": ({"elevation"}, {"wall", "zone", "elevation"}),
+    # None in the action set: a question about a documentation set often has no verb
+    # («а что должно быть в дизайн-проекте?»), and the skills are the answer to it.
+    "archicad_skills_list": ({"read", "help", None}, None),
+    "archicad_skill_read": ({"read", None}, None),
+    "archicad_skill_audit": ({"read"}, None),
 }
 
 # Words that make a tool the better match when several cover the task equally.
@@ -126,10 +131,15 @@ TOOL_HINTS = {
     "archicad_explication": ("экспликац", "explication", "ведомост помещений"),
     "archicad_tep": ("тэп", "показател", "индикатор", "indicators", "площадь здания"),
     "archicad_quantities": ("объём", "объем", "объёму", "объему", "длин", "volume", "length", "метраж"),
-    "archicad_list_elements": ("список", "перечисл", "какие "),
+    "archicad_list_elements": ("список", "перечисл"),  # "какие" is the skills' word, see below
     "archicad_plan_read": ("план", "разбери план"),
     "archicad_gost_sheet": ("рамк", "штамп", "основную надпись", "основной надписи", "лист", "title block"),
     "archicad_publish": ("publisher", "набор", "публикац"),
+    "archicad_skills_list": ("скил", "skills", "какие листы", "какие документы", "состав проекта",
+                             "состав комплекта", "комплектност", "дизайн-проект", "дизайн проект",
+                             "документац", "записк", "рабочие чертежи", "должен состоять"),
+    "archicad_skill_read": ("скил", "skill", "прочитай навык", "расскажи про "),
+    "archicad_skill_audit": ("аудит", "проверь комплект", "чего не хватает", "полнота", "полнот"),
 }
 
 OBJECT_WORDS = {  # canonical object -> words of a CamelCase command name
@@ -318,6 +328,9 @@ def _needs_input(name: str, task: Task) -> list[str]:
         return [" имя publisher-набора (набора публикации)"]
     if name == "archicad_export_ifc":
         return [" путь файла"]
+    if name == "archicad_skill_read":
+        return [" имя навыка: ar-working-drawings, project-documentation, explanatory-note, "
+                "interior-design-project"]
     return []
 
 
@@ -347,6 +360,10 @@ def route(text: str, *, catalog_search=None, scripts_find=None, menu_search=None
             coverage = 1.0 if any(obj in objects for obj in task.objects) else 0.0
         if name == "archicad_export_ifc" and "ifc" not in lower:
             coverage = 0.0
+        if name.startswith("archicad_skill") and not (
+                {"layout", "project"} & set(task.objects)
+                or any(word in lower for word in TOOL_HINTS[name])):
+            coverage = 0.0  # "сделай красиво" is a clarify, not a documentation question
         if coverage:
             hinted = any(word in lower for word in TOOL_HINTS.get(name, ()))
             specific = 0.2 if (objects and len(objects) <= 2 and "project" not in objects and task.objects
@@ -430,6 +447,11 @@ def route(text: str, *, catalog_search=None, scripts_find=None, menu_search=None
         candidates.append({"path": "clarify", "score": 0.0, "coverage": 0.0,
                            "steps": [{"ask": "Уточните задачу: что сделать и с какими элементами?"}],
                            "name": "clarify", "needsInput": [" задачу понятнее: действие + элемент + параметры"]})
+    if not candidates:  # a parsed task no path covers: ask instead of failing
+        candidates.append({"path": "clarify", "score": 0.0, "coverage": 0.0,
+                           "steps": [{"ask": "Уточните задачу: что сделать и с какими элементами?"}],
+                           "name": "clarify",
+                           "needsInput": [" задачу понятнее: действие + элемент + параметры"]})
     candidates.sort(key=lambda item: (-item["score"], _COST_RANKS[item["path"]]))
     best = candidates[0]
     cost = COST[best["path"]]

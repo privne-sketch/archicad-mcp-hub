@@ -255,6 +255,18 @@
     {
       "name": "archicad_voice_task",
       "description": "Listen for a spoken task and route it: transcript plus plan, optionally executed."
+    },
+    {
+      "name": "archicad_skills_list",
+      "description": "List the bundled project skills: what a complete design project consists of."
+    },
+    {
+      "name": "archicad_skill_read",
+      "description": "Read one skill: the sheet list, what goes on each sheet, schedules and the text part."
+    },
+    {
+      "name": "archicad_skill_audit",
+      "description": "Check the open project against a skill's checklist of sheets: present, missing, what belongs on them."
     }
   ],
   "compatibility": {

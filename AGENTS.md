@@ -12,7 +12,7 @@ An MCP server for Archicad. It bundles a generated catalogue of every Archicad c
 
 ```bash
 pip install -e ".[dev,plan]"
-python -m pytest -q                     # 211 tests, uses tests/fake_archicad.py
+python -m pytest -q                     # 240 tests, uses tests/fake_archicad.py
 python -m archicad_mcp_hub doctor       # environment check
 python scripts/build_catalog.py         # regenerate the catalogue from Tapir
 python scripts/build_bundle.py          # release/*.mcpb
@@ -44,6 +44,12 @@ python scripts/build_bundle.py          # release/*.mcpb
 - **The script index is generated.** `data/tapir_scripts.json` comes from
   `scripts/build_tapir_scripts_index.py` (Tapir archive + three community repos); do not edit it
   by hand, and keep downloads on demand - the index stores URLs, not code.
+- **Read the skill before documenting.** For a documentation set (АР, ПП 87 sections, пояснительная
+  записка, дизайн-проект) read the matching skill first (`archicad_skill_read`), audit the project
+  (`archicad_skill_audit`) and only then build the missing sheets. Never invent a sheet list: if no
+  skill covers the case, say so instead of guessing. New skills are folders under
+  `src/archicad_mcp_hub/skills/` with a `SKILL.md` frontmatter (`name`, `description`); do not
+  hard-code a skill list in `server.py`.
 - **Route before acting.** For a natural-language task call `archicad_route` first and follow its plan;
   run tool/command steps with `archicad_run_plan`. Use desktop tools only when the router returns
   `desktop` or the API path has failed, and say so. Never invent missing arguments: the plan's
