@@ -78,6 +78,8 @@ skills.load_skills()          # [<Skill landscape-project>, ...] — новый 
 | `archicad_skill_audit(skill)` | Сверяет открытый проект с перечнем навыка: какие листы есть, каких не хватает, что на них должно быть |
 | `archicad_drafting_layer(sheet)` | Слой листа `Чертёж · <sheet>`: создать/показать, скрыть слои других листов, проверить наложения |
 | `archicad_collision_check(sheet)` | Наложения марок, комментариев, размеров и площадей; размерные линии могут пересекаться |
+| `archicad_finish_schedule(...)` | Ведомость отделки: площади поверхностей по материалам и покрытиям (`GetSurfaceQuantitiesOfElements`), CSV/XLSX/ГОСТ-лист |
+| `archicad_surface_quantities(...)` | Те же площади по каждому элементу: материал, поверхность, м² |
 | ресурс `archicad://skills` | Индекс навыков в Markdown |
 | ресурс `archicad://skills/{name}` | Полный текст одного навыка вместе со справочником |
 

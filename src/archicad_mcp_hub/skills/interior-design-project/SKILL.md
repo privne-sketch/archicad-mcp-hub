@@ -7,6 +7,7 @@ when_to_use:
   - нужны развёртки, раскладка плитки, план освещения или розеток, ведомость отделки, спецификации материалов и мебели
 tools:
   - archicad_skills_list
+  - archicad_finish_schedule
   - archicad_drafting_layer
   - archicad_collision_check
   - archicad_skill_read
@@ -127,8 +128,10 @@ tools:
    на листах (`archicad_create_layouts`).
 5. Потолки, освещение, розетки: отдельные слои/виды, чтобы выводить их на отдельных листах.
 6. Плитка: раскладка на плане и развёртках.
-7. Ведомость отделки и спецификации: таблицы на ГОСТ-листах (`archicad_gost_sheet`,
-   `archicad_gost_template`) либо в Excel/CSV из зон.
+7. Ведомость отделки: `archicad_finish_schedule` — площади поверхностей по материалам и
+   покрытиям (`GetSurfaceQuantitiesOfElements`), готовая таблица CSV/XLSX или на ГОСТ-листе;
+   для отделки по помещениям свяжите элементы с зонами. Спецификации с артикулами — по заданию
+   заказчика (`archicad_gost_sheet`, `archicad_gost_template`).
 8. Публикация комплекта: `archicad_publish` в PDF с разделением по листам.
 
 ## Проверка комплектности

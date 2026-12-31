@@ -12,7 +12,7 @@ An MCP server for Archicad. It bundles a generated catalogue of every Archicad c
 
 ```bash
 pip install -e ".[dev,plan]"
-python -m pytest -q                     # 264 tests, uses tests/fake_archicad.py
+python -m pytest -q                     # 275 tests, uses tests/fake_archicad.py
 python -m archicad_mcp_hub doctor       # environment check
 python scripts/build_catalog.py         # regenerate the catalogue from Tapir
 python scripts/build_bundle.py          # release/*.mcpb
@@ -68,6 +68,11 @@ python scripts/build_bundle.py          # release/*.mcpb
 - **GOST geometry is public-standard, not plugin-derived.** `gost.py` implements ГОСТ 2.301,
   2.104 and 21.101 from the open standards; the inner graphs of form 3 are a template, so
   never call a sheet normative. `archicad_gost_check_layout` only reports formats and margins.
+- **Finish areas come from the model.** `archicad_finish_schedule` and
+  `archicad_surface_quantities` read `GetSurfaceQuantitiesOfElements` and resolve attribute
+  GUIDs through `GetSurfaces` / `GetBuildingMaterials`; never type an area by hand. A row is a
+  building material × surface pair, and `subtract_coverings=false` is the only way to get the
+  whole surface instead of the exposed one.
 - **Schedules read, ТЭП writes only what exists.** `archicad_explication` and `archicad_tep` read zones
   through public Tapir commands; `archicad_tep` with write=true fills only Project Info fields that already
   exist and lists the missing ones. `archicad_gost_template` never overwrites zone categories.

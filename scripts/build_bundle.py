@@ -17,7 +17,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 DIST = ROOT / "release"
 EXCLUDE_DIRS = {".git", ".venv", "venv", "__pycache__", ".pytest_cache", ".ruff_cache",
-                "dist", "release", "build", "research", "node_modules", ".idea", ".vscode"}
+                "dist", "release", "build", "research", "node_modules", ".idea", ".vscode",
+                "gost"}  # gost/ is where the schedule tools write by default: generated output
 EXCLUDE_SUFFIXES = {".pyc", ".pyo", ".mcpb", ".log"}
 
 

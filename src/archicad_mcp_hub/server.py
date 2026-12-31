@@ -1318,11 +1318,11 @@ def archicad_explication(floor: int | None = None, area: str = "area", output: s
                     "note": None if schedule["rows"] else "No zones in the project: place Zones first."})
 
 
-def _schedule_path(output: str, path: str) -> str:
+def _schedule_path(output: str, path: str, stem: str = "explication") -> str:
     if path:
         return path
     directory = Path(os.environ.get("ARCHICAD_MCP_GOST_DIR") or Path.cwd() / "gost")
-    return str(directory / "explication")  # the extension is added per output format
+    return str(directory / stem)  # the extension is added per output format
 
 
 @tool
@@ -1367,6 +1367,77 @@ def archicad_tep(area: str = "area", groups: dict | None = None, write: bool = F
             written.append({"field": name, "value": value})
     return _shrink({**report, "written": written, "missingFields": missing,
                     "note": ("Create the missing fields with archicad_gost_template." if missing else None)})
+
+
+# --------------------------------------------------------------------------- #
+# Surface quantities and the finish schedule
+# --------------------------------------------------------------------------- #
+@tool
+def archicad_surface_quantities(element_type: str = "", port: int = 0,
+                                subtract_coverings: bool = True, limit: int = 500) -> dict:
+    """Exposed surface areas of construction elements by building material and surface.
+
+    Reads ``GetSurfaceQuantitiesOfElements`` and resolves the attribute GUIDs to names, so the
+    answer says «Керамический кирпич / Кирпич лицевой — 18.4 м²», not «guid — 18.4». Archicad
+    subtracts the areas covered by other construction elements (a slab takes its footprint off
+    the wall below it); pass ``subtract_coverings=false`` for the whole surfaces.
+
+    Args:
+        element_type: One type, e.g. "Wall", "Slab", "Column"; empty reads walls, slabs,
+            columns and beams.
+        port: Archicad instance, 0 for the one that is running.
+        subtract_coverings: Subtract the areas covered by other construction elements.
+        limit: Maximum elements read (default 500).
+
+    Returns:
+        ``schedule`` (the finish schedule rows), ``elements`` with the surfaces of each element,
+        counts per type, the elements Archicad refused and those without a 3D body.
+    """
+    types = [element_type] if element_type else ["Wall", "Slab", "Column", "Beam"]
+    collected = schedules_module.collect_surfaces(_client(port), types, limit=limit,
+                                                  subtract_coverings=subtract_coverings)
+    return _shrink({**collected, "schedule": schedules_module.finish_schedule(collected),
+                    "elementTypes": types})
+
+
+@tool
+def archicad_finish_schedule(element_types: list[str] | None = None, output: str = "csv",
+                             path: str = "", sheet_format: str = "A4",
+                             subtract_coverings: bool = True, port: int = 0) -> dict:
+    """Ведомость отделки по материалам: surface areas of the model as a table or a file.
+
+    One row per building material and surface pair with the exposed area, the number of
+    elements and their types - the schedule a finish (отделка) specification starts from.
+    The table can be written as CSV, XLSX, or drawn on a GOST sheet (SVG, PDF, PNG, JPG).
+
+    Args:
+        element_types: Element types to read; default walls, slabs, columns and beams.
+        output: csv, xlsx, svg, pdf, png or jpg.
+        path: Where to save; by default gost/finish.<ext> next to the working directory.
+        sheet_format: Sheet for the table, A4 by default.
+        subtract_coverings: Subtract areas covered by other construction elements.
+        port: Archicad instance, 0 for the one that is running.
+
+    Returns:
+        The schedule rows with the total area, and the files written.
+    """
+    client = _client(port)
+    collected = schedules_module.collect_surfaces(
+        client, element_types or ("Wall", "Slab", "Column", "Beam"),
+        subtract_coverings=subtract_coverings)
+    schedule = schedules_module.finish_schedule(collected)
+    output = str(output).lower()
+    if output not in ("csv", "xlsx", "svg", "pdf", "png", "jpg", "jpeg"):
+        raise ArchicadError(f"Unknown output '{output}'. Choose from: csv, xlsx, svg, pdf, png, jpg")
+    fields = {"name": schedule["title"]}
+    files = schedules_module.render(schedule, output, _schedule_path(output, path, "finish"), fields,
+                                    sheet_format=sheet_format, columns=schedule["columns"],
+                                    title=schedule["title"]) if schedule["rows"] else []
+    return _shrink({**schedule, "files": files, "types": collected["types"],
+                    "errors": collected["errors"],
+                    "note": schedule["note"] if schedule["rows"] else
+                    "No surface quantities: the project has no construction elements of the "
+                    "requested types."})
 
 
 # --------------------------------------------------------------------------- #

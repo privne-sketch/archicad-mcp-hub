@@ -244,22 +244,146 @@ def rows_per_page(sheet_format: str, orientation: str, columns_count: int = 5,
 
 
 def explication_pages(rows: list[dict], fields: dict | None = None, sheet_format: str = "A4",
-                      orientation: str = "landscape", area: str = "area") -> list[str]:
-    """SVG pages of the explication on GOST sheets; one page per ``rows_per_page`` rows."""
+                      orientation: str = "landscape", area: str = "area",
+                      columns: list[tuple[str, str]] | None = None,
+                      title: str = "Экспликация помещений") -> list[str]:
+    """SVG pages of the schedule on GOST sheets; one page per ``rows_per_page`` rows.
+
+    ``columns`` and ``title`` let another schedule (the finish schedule, for example) reuse the
+    same pagination, frame and title block.
+    """
     width, height = gost.paper_size(sheet_format, orientation)
     per_page = rows_per_page(sheet_format, orientation)
-    columns = [(key, AREA_KINDS[area] if key == "area" else label) for key, label in EXPLICATION_COLUMNS]
+    columns = columns or [(key, AREA_KINDS[area] if key == "area" else label)
+                          for key, label in EXPLICATION_COLUMNS]
     pages = []
     for start in range(0, max(len(rows), 1), per_page):
         chunk = rows[start:start + per_page]
-        table, _ = table_svg(chunk, columns, gost.MARGIN_LEFT + 4, 22, width - gost.MARGIN_LEFT - gost.MARGIN - 8,
-                             title="Экспликация помещений", row_height=5.5)
+        table, _ = table_svg(chunk, columns, gost.MARGIN_LEFT + 4, 22,
+                             width - gost.MARGIN_LEFT - gost.MARGIN - 8, title=title, row_height=5.5)
         page_fields = dict(fields or {})
-        page_fields.setdefault("name", "Экспликация помещений")
+        page_fields.setdefault("name", title)
         if len(rows) > per_page:
             page_fields["name"] += f" (лист {start // per_page + 1})"
         pages.append(gost._svg(sheet_format, orientation, "3", page_fields, body=table))
     return pages
+
+
+# --------------------------------------------------------------------------- #
+# Surface quantities: what a finish schedule is made of
+# --------------------------------------------------------------------------- #
+FINISH_COLUMNS = [
+    ("number", "№"),
+    ("material", "Материал"),
+    ("surface", "Поверхность"),
+    ("area", "Площадь, м²"),
+    ("elements", "Элементов"),
+    ("types", "Типы элементов"),
+]
+
+
+def attribute_names(client, command: str, key: str) -> dict[str, str]:
+    """``guid -> name`` for an attribute list command: GetSurfaces, GetBuildingMaterials."""
+    answer = client.run(command, {}, tapir=True) or {}
+    return {(item.get("attributeId") or {}).get("guid", ""): item.get("name", "")
+            for item in answer.get(key, []) if isinstance(item, dict) and not item.get("error")}
+
+
+def collect_surfaces(client, element_types=("Wall", "Slab", "Column", "Beam"), limit: int = 500,
+                     subtract_coverings: bool = True, chunk: int = 100) -> dict:
+    """Exposed surface areas of construction elements, per building material and surface.
+
+    This is ``GetSurfaceQuantitiesOfElements``: Archicad subtracts the areas covered by other
+    construction elements (a slab takes its footprint off the wall below it) unless
+    ``subtract_coverings`` is false, which sends an empty ``coverElements`` list instead.
+
+    Args:
+        client: An Archicad client.
+        element_types: Element types to read; walls and slabs carry most of the finish area.
+        limit: Maximum number of elements read.
+        subtract_coverings: Subtract areas covered by other construction elements.
+        chunk: Elements per API call.
+
+    Returns:
+        ``elements`` (one row per element with its surfaces and area), ``types`` with the count
+        per type, ``errors`` for elements Archicad refused, ``missing`` for elements without a
+        3D body, and the number of surface and building material attributes seen.
+    """
+    surfaces = attribute_names(client, "GetSurfaces", "surfaces")
+    materials = attribute_names(client, "GetBuildingMaterials", "buildingMaterials")
+    elements: list[tuple[str, dict]] = []
+    types: dict[str, int] = {}
+    for element_type in element_types:
+        found = (client.run("GetElementsByType", {"elementType": element_type}, tapir=True)
+                 or {}).get("elements") or []
+        types[element_type] = len(found)
+        elements.extend((element_type, item) for item in found)
+    elements = elements[:max(1, int(limit))]
+    per_element: list[dict] = []
+    errors: list[dict] = []
+    missing: list[str] = []
+    for start in range(0, len(elements), max(1, int(chunk))):
+        batch = elements[start:start + max(1, int(chunk))]
+        params: dict = {"elements": [{"elementId": item.get("elementId")}
+                                      for _, item in batch]}
+        if not subtract_coverings:
+            params["coverElements"] = []
+        answer = client.run("GetSurfaceQuantitiesOfElements", params, tapir=True) or {}
+        reported = answer.get("surfaceQuantitiesOfElements") or []
+        for (element_type, item), row in zip(batch, reported, strict=False):
+            guid = (item.get("elementId") or {}).get("guid", "")
+            if not isinstance(row, dict) or row.get("error"):
+                error = (row or {}).get("error") or {}
+                errors.append({"elementId": guid, "type": element_type,
+                               "error": error.get("message", "no surface data")})
+                continue
+            rows = []
+            for surface in row.get("surfaces") or []:
+                material_guid = ((surface.get("buildingMaterialId") or {}).get("attributeId") or {}).get("guid", "")
+                surface_guid = ((surface.get("surfaceId") or {}).get("attributeId") or {}).get("guid", "")
+                rows.append({
+                    "material": materials.get(material_guid, material_guid),
+                    "surface": surfaces.get(surface_guid, surface_guid),
+                    "area": round(float(surface.get("exposedArea") or 0.0), 4),
+                })
+            if not rows:
+                missing.append(guid)
+            per_element.append({"elementId": guid, "type": element_type, "surfaces": rows,
+                                "area": round(sum(row["area"] for row in rows), 4)})
+    return {"elements": per_element, "types": types, "errors": errors, "missing": missing,
+            "surfaceAttributes": len(surfaces), "materialAttributes": len(materials)}
+
+
+def finish_schedule(collected: dict) -> dict:
+    """Aggregate the collected surfaces into a finish schedule: material × surface → area."""
+    groups: dict[tuple[str, str], dict] = {}
+    for element in collected.get("elements", []):
+        for row in element.get("surfaces", []):
+            key = (row.get("material") or "", row.get("surface") or "")
+            group = groups.setdefault(key, {"area": 0.0, "elements": set(), "types": set()})
+            group["area"] += row.get("area", 0.0)
+            group["elements"].add(element.get("elementId", ""))
+            group["types"].add(element.get("type", ""))
+    rows = []
+    for index, ((material, surface), group) in enumerate(
+            sorted(groups.items(), key=lambda pair: (-pair[1]["area"], pair[0])), start=1):
+        rows.append({
+            "number": index,
+            "material": material or "—",
+            "surface": surface or "—",
+            "area": round(group["area"], 2),
+            "elements": len(group["elements"]),
+            "types": ", ".join(sorted(group["types"])),
+        })
+    return {
+        "title": "Ведомость отделки",
+        "columns": FINISH_COLUMNS,
+        "rows": rows,
+        "totalArea": round(sum(row["area"] for row in rows), 2),
+        "elementCount": len({element.get("elementId") for element in collected.get("elements", [])}),
+        "note": ("Площади — открытые (не закрытые другими конструкциями) поверхности; "
+                 "отделка по помещениям требует зон и их привязки к элементам."),
+    }
 
 
 # --------------------------------------------------------------------------- #
@@ -330,17 +454,26 @@ def write_xlsx(rows: list[dict], path, columns: list[tuple[str, str]] | None = N
 
 
 def render(schedule: dict, output: str, path: str, fields: dict | None = None,
-           sheet_format: str = "A4", orientation: str = "landscape", area: str = "area") -> list[str]:
-    """Write the schedule as csv, xlsx, svg, pdf, png or jpg; returns the files written."""
+           sheet_format: str = "A4", orientation: str = "landscape", area: str = "area",
+           columns: list[tuple[str, str]] | None = None,
+           title: str = "Экспликация помещений") -> list[str]:
+    """Write the schedule as csv, xlsx, svg, pdf, png or jpg; returns the files written.
+
+    ``columns`` and ``title`` come from the schedule itself (see ``finish_schedule``); the
+    explication keeps its own defaults.
+    """
+    columns = columns or schedule.get("columns")
+    title = title if title != "Экспликация помещений" else schedule.get("title", title)
     stem = Path(path)
     if stem.suffix.lower() in (".csv", ".xlsx", ".svg", ".pdf", ".png", ".jpg", ".jpeg"):
         stem = stem.with_suffix("")
     stem.parent.mkdir(parents=True, exist_ok=True)
     if output == "csv":
-        return [str(write_csv(schedule["rows"], stem.with_suffix(".csv")))]
+        return [str(write_csv(schedule["rows"], stem.with_suffix(".csv"), columns))]
     if output == "xlsx":
-        return [str(write_xlsx(schedule["rows"], stem.with_suffix(".xlsx")))]
-    pages = explication_pages(schedule["rows"], fields, sheet_format, orientation, area)
+        return [str(write_xlsx(schedule["rows"], stem.with_suffix(".xlsx"), columns, title))]
+    pages = explication_pages(schedule["rows"], fields, sheet_format, orientation, area,
+                              columns, title)
     from . import plan as plan_module
 
     files = []

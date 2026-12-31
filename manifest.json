@@ -275,6 +275,14 @@
     {
       "name": "archicad_collision_check",
       "description": "Check that labels, comments, dimensions and area texts do not overlap; leader lines may cross."
+    },
+    {
+      "name": "archicad_surface_quantities",
+      "description": "Exposed surface areas of construction elements by building material and surface."
+    },
+    {
+      "name": "archicad_finish_schedule",
+      "description": "Ведомость отделки: surface areas by material and surface as CSV, XLSX or a GOST sheet."
     }
   ],
   "compatibility": {

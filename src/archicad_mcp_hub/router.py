@@ -115,6 +115,8 @@ TOOLS: dict[str, tuple[set[str], set[str] | None]] = {
     "archicad_plan_read": ({"read"}, {"plan", "zone", "wall"}),
     "archicad_explication": ({"schedule", "read"}, {"zone"}),
     "archicad_tep": ({"schedule", "read"}, None),
+    "archicad_surface_quantities": ({"read", "schedule"}, {"wall", "slab", "column", "beam"}),
+    "archicad_finish_schedule": ({"schedule", "read"}, {"wall", "slab", "zone"}),
     "archicad_gost_sheet": ({"template", "publish", "create"}, {"layout"}),
     "archicad_gost_template": ({"template"}, None),
     "archicad_gost_check_layout": ({"read"}, {"layout"}),
@@ -144,6 +146,10 @@ TOOL_HINTS = {
     "archicad_skill_audit": ("аудит", "проверь комплект", "чего не хватает", "полнота", "полнот"),
     "archicad_drafting_layer": ("оформи чертёж", "оформи лист", "на отдельном листе", "оформлени",
                                 "свой слой", "слой для листа", "штриховк", "маркировк"),
+    "archicad_surface_quantities": ("площадь поверхност", "площади поверхност", "площадь стен",
+                                    "площадь отделки", "поверхностей стен", "квадратуру"),
+    "archicad_finish_schedule": ("ведомость отделки", "отделк", "спецификац отделоч",
+                                 "материал", "finish schedule"),
     "archicad_collision_check": ("коллизи", "наложени", "пересечени", "проверь чертёж",
                                  "проверь оформление", "не должны накладываться"),
 }
@@ -360,8 +366,8 @@ def route(text: str, *, catalog_search=None, scripts_find=None, menu_search=None
             coverage = 1.0
         elif objects == {"project"}:
             coverage = 1.0 if not task.objects or "project" in task.objects else 0.0
-        elif objects == {"zone"} and not task.objects:
-            coverage = 1.0  # "сделай экспликацию": the schedule itself is the task
+        elif (objects == {"zone"} or name == "archicad_finish_schedule") and not task.objects:
+            coverage = 1.0  # "сделай экспликацию/ведомость отделки": the schedule is the task
         else:
             coverage = 1.0 if any(obj in objects for obj in task.objects) else 0.0
         if name == "archicad_export_ifc" and "ifc" not in lower:

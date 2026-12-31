@@ -118,6 +118,32 @@ def _annotation_details() -> list[dict]:
             for item in ANNOTATIONS]
 
 
+SURFACES = {
+    "70000000-0000-4000-8000-000000000001": {"name": "Кирпич лицевой"},
+    "70000000-0000-4000-8000-000000000002": {"name": "Штукатурка"},
+}
+
+BUILDING_MATERIALS = {
+    "80000000-0000-4000-8000-000000000001": {"name": "Керамический кирпич"},
+    "80000000-0000-4000-8000-000000000002": {"name": "Газобетон"},
+}
+
+# Wall: two surfaces; slab: one surface without a project attribute (GDL-defined).
+SURFACE_QUANTITIES = {
+    "11111111-1111-4111-8111-111111111111": [
+        {"surfaceId": {"attributeId": {"guid": "70000000-0000-4000-8000-000000000001"}},
+         "buildingMaterialId": {"attributeId": {"guid": "80000000-0000-4000-8000-000000000001"}},
+         "exposedArea": 18.4},
+        {"surfaceId": {"attributeId": {"guid": "70000000-0000-4000-8000-000000000002"}},
+         "buildingMaterialId": {"attributeId": {"guid": "80000000-0000-4000-8000-000000000002"}},
+         "exposedArea": 6.2},
+    ],
+    "22222222-2222-4222-8222-222222222222": [
+        {"buildingMaterialId": {"attributeId": {"guid": "80000000-0000-4000-8000-000000000002"}},
+         "exposedArea": 40.0},
+    ],
+}
+
 PROJECT_INFO_FIELDS = [
     {"projectInfoId": "tep_total", "projectInfoName": "ТЭП.Общая площадь помещений, м²", "projectInfoValue": ""},
     {"projectInfoId": "tep_res", "projectInfoName": "ТЭП.Площадь жилых помещений, м²", "projectInfoValue": ""},
@@ -237,6 +263,23 @@ def dispatch(payload: dict) -> dict:
                         if (item or {}).get("attributeId", {}).get("guid") == layer["attributeId"]["guid"]:
                             layer["isHidden"] = bool((item or {}).get("isHidden", layer["isHidden"]))
             return {"succeeded": True, "result": {"executionResults": []}}
+        if name == "GetSurfaces":
+            return {"succeeded": True, "result": {"surfaces": [
+                {"attributeId": {"guid": guid}, "name": item["name"]}
+                for guid, item in SURFACES.items()]}}
+        if name == "GetBuildingMaterials":
+            return {"succeeded": True, "result": {"buildingMaterials": [
+                {"attributeId": {"guid": guid}, "name": item["name"]}
+                for guid, item in BUILDING_MATERIALS.items()]}}
+        if name == "GetSurfaceQuantitiesOfElements":
+            asked = [(item or {}).get("elementId", {}).get("guid") for item in params.get("elements") or []]
+            rows = []
+            for guid in asked:
+                if guid in SURFACE_QUANTITIES:
+                    rows.append({"surfaces": SURFACE_QUANTITIES[guid]})
+                else:
+                    rows.append({"error": {"code": 1, "message": "No 3D model for the element."}})
+            return {"succeeded": True, "result": {"surfaceQuantitiesOfElements": rows}}
         if name == "Get2DBoundingBoxes":
             asked = {item.get("elementId", {}).get("guid") for item in params.get("elements") or []}
             return {"succeeded": True, "result": {"boundingBoxes2D": [
@@ -256,7 +299,8 @@ def dispatch(payload: dict) -> dict:
             return {"succeeded": True, "result": {"elements": ZONES}}
         if name == "GetElementsByType":
             wanted = params.get("elementType")
-            return {"succeeded": True, "result": {"elements": [
+            model = {"Wall": [ELEMENTS[0]], "Slab": [ELEMENTS[1]]}.get(wanted, [])
+            return {"succeeded": True, "result": {"elements": model + [
                 {"elementId": item["elementId"]} for item in ANNOTATIONS if item["type"] == wanted]}}
         if name == "CreateInteriorElevations":
             return {"succeeded": True, "result": {"elements": [
