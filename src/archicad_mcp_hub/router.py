@@ -127,6 +127,7 @@ TOOLS: dict[str, tuple[set[str], set[str] | None]] = {
     "archicad_tv_project": ({"create", "template", None}, {"layout", "project"}),
     "archicad_tv_status": ({"read", "help", None}, {"layout", "project"}),
     "archicad_tv_remote": ({"read", None}, {"layout", "project"}),
+    "archicad_object_add": ({"create", "add", None}, None),
     "archicad_voice_microphone": ({"read", "modify", "help", None}, None),
     "archicad_voice_handsfree": ({"modify", None}, None),
     "archicad_drafting_layer": ({"create", "template", None}, {"layout"}),
@@ -162,6 +163,10 @@ TOOL_HINTS = {
                                     "площадь отделки", "поверхностей стен", "квадратуру"),
     "archicad_finish_schedule": ("ведомость отделки", "отделк", "спецификац отделоч",
                                  "материал", "finish schedule"),
+    "archicad_object_add": ("добавь объект", "добавь модель", "поставь объект", "поставь модель",
+                            "готовый объект", "готовую модель", "объект в проект", "модель в проект",
+                            "мебель", "декор", "кресло", "стул", "диван", "кровать", "торшер",
+                            "вазу", "ваз", "скульпт", "3d модель", "3d-модель", "скачай модель"),
     "archicad_voice_microphone": ("микрофон", "microphone", "dji", "mic mini", "аудиовход",
                                   "устройство запис", "внешний микрофон", "беспроводной микрофон",
                                   "уровень микрофона", "какой микрофон", "не слышит"),
@@ -397,6 +402,10 @@ def route(text: str, *, catalog_search=None, scripts_find=None, menu_search=None
                 coverage = max(coverage, 1.0)
             else:
                 coverage = 0.0
+        if name == "archicad_object_add":
+            # A ready model is named in the request, not parsed out of it: «поставь кресло».
+            # Without a hint the tool must not take «поставь размеры» or «поставь дверь».
+            coverage = 1.0 if any(word in lower for word in TOOL_HINTS[name]) else 0.0
         if name.startswith("archicad_voice_"):
             # The microphone is named in the request, not parsed out of it: «включи без рук».
             coverage = 1.0 if any(word in lower for word in TOOL_HINTS[name]) else 0.0
