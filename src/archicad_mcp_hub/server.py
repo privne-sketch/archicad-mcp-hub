@@ -43,6 +43,7 @@ except ImportError:  # mcp 2.x renamed FastMCP to MCPServer, API is compatible
 
 from . import __version__
 from . import desktop as desktop_module
+from . import gost as gost_module
 from . import plan as plan_module
 from . import scripts as scripts_module
 from . import voice as voice_module
@@ -1031,6 +1032,119 @@ def archicad_tapir_update() -> dict:
             "publishedAt": release["publishedAt"], "releaseUrl": release["url"],
             "assets": release["assets"][:12],
             "note": "Update in Archicad: Options > Add-On Manager, or run the Tapir Installer."}
+
+
+# --------------------------------------------------------------------------- #
+# GOST sheets and documentation
+# --------------------------------------------------------------------------- #
+@tool
+def archicad_gost_sheet(sheet_format: str = "A3", orientation: str = "landscape",
+                        form: str = "3", fields: dict | None = None, output: str = "svg",
+                        path: str = "") -> dict:
+    """Draw a GOST sheet: frame, title block (основная надпись) and filled fields.
+
+    Args:
+        sheet_format: A0, A1, A2, A3 or A4.
+        orientation: "landscape" (default) or "portrait".
+        form: "3" for the first sheet of construction drawings (185×55 mm), "6" for
+            subsequent sheets (70×14 mm).
+        fields: designation, name, organization, stage, sheet, sheets, developedBy,
+            checkedBy, approvedBy - only the given ones are filled.
+        output: svg, pdf, png or jpg.
+        path: Where to save; by default gost/ next to the working directory.
+
+    Returns:
+        path, sheet size in millimetres, title block geometry and the fields used.
+    """
+    try:
+        return _shrink(gost_module.render_sheet(sheet_format, orientation, form,
+                                                fields, output, path))
+    except ValueError as exc:
+        raise ArchicadError(str(exc)) from exc
+
+
+@tool
+def archicad_gost_title_block(form: str = "3") -> dict:
+    """Geometry and field boxes of a GOST title block, in millimetres.
+
+    Use it to place the stamp in an Archicad layout or to check an existing one.
+    Form "3" is 185×55 (first sheet), form "6" is 70×14 (subsequent sheets).
+    """
+    try:
+        return _shrink(gost_module.title_block(form))
+    except ValueError as exc:
+        raise ArchicadError(str(exc)) from exc
+
+
+@tool
+def archicad_gost_check_layout(port: int = 0) -> dict:
+    """Check the open project's layouts against GOST sheet formats and margins.
+
+    Reads GetLayoutSettings and reports, per layout: format (A0-A4 or none), margins
+    and violations - the left field must be 20 mm, the other three 5 mm.
+    Read-only, nothing is changed.
+    """
+    client = _client(port)
+    settings = client.run("GetLayoutSettings", {}, tapir=True)
+    return _shrink(gost_module.check_layout(settings or {}))
+
+
+@tool
+def archicad_room_elevations(rooms: list[dict], depth: float = 1.0,
+                             horizontal_offset: float = 0.0, port: int = 0,
+                             confirm: bool = False, dry_run: bool = False) -> dict:
+    """Create interior elevations (развёртки стен) for rooms given by corner points.
+
+    Each room: {"points": [[x, y], ...], "name": "Кухня", "segmentNames": [...]}.
+    Points are model coordinates in metres; every consecutive pair becomes one wall
+    segment, so a rectangular room needs five points to be closed or four to stay open.
+
+    Args:
+        rooms: Rooms to draw; at least two points each.
+        depth: How far each segment looks, in metres (default 1).
+        horizontal_offset: Extra depth line offset in metres (default 0).
+        port: Archicad instance, 0 for the one that is running.
+        confirm: Required, the command changes the project.
+        dry_run: Validate the points without touching Archicad.
+
+    Returns:
+        Created interior elevation GUIDs and, when names were given, the names set.
+    """
+    if not rooms:
+        raise ArchicadError("rooms is empty: pass at least one room with two or more points.")
+    data = []
+    for room in rooms:
+        points = room.get("points") or []
+        if len(points) < 2:
+            raise ArchicadError("Every room needs at least two points.")
+        data.append({
+            "nodeCoordinates": [{"x": float(point[0]), "y": float(point[1])} for point in points],
+            "depth": float(room.get("depth", depth)),
+            "horizontalOffset": float(room.get("horizontalOffset", horizontal_offset)),
+        })
+    result = _run_tapir("CreateInteriorElevations", {"interiorElevationsData": data},
+                        port=port, confirm=confirm, dry_run=dry_run)
+    elements = (result.get("result") or {}).get("elements") or []
+    created = [item.get("elementId", {}).get("guid")
+               for item in elements if item.get("elementId")]
+    named = []
+    if created and not dry_run:
+        details = []
+        for guid, room in zip(created, rooms, strict=False):
+            names = room.get("segmentNames") or ([room["name"]] if room.get("name") else [])
+            if not names:
+                continue
+            details.append({
+                "elementId": {"guid": guid},
+                "details": {"segments": [{"segmentIndex": index, "name": str(name)}
+                                         for index, name in enumerate(names)]},
+            })
+            named.extend(str(name) for name in names)
+        if details:
+            _run_tapir("SetInteriorElevationsDetails",
+                       {"interiorElevationsWithDetails": details},
+                       port=port, confirm=confirm)
+    return _shrink({**result, "created": created, "segmentNames": named})
 
 
 # --------------------------------------------------------------------------- #

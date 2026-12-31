@@ -80,9 +80,22 @@ def dispatch(payload: dict) -> dict:
         if name == "CreateWalls":
             return {"succeeded": True, "result": {
                 "createdElements": [{"elementId": {"guid": "33333333-3333-4333-8333-333333333333"}}]}}
+        if name == "GetLayoutSettings":
+            return {"succeeded": True, "result": {"layoutSettings": [
+                {"layoutName": "Лист 1", "horizontalSize": 420, "verticalSize": 297,
+                 "leftMargin": 20, "rightMargin": 5, "topMargin": 5, "bottomMargin": 5},
+                {"layoutName": "Лист 2", "horizontalSize": 400, "verticalSize": 300,
+                 "leftMargin": 10, "rightMargin": 10, "topMargin": 10, "bottomMargin": 10},
+            ]}}
+        if name == "CreateInteriorElevations":
+            return {"succeeded": True, "result": {"elements": [
+                {"elementId": {"guid": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"}},
+                {"elementId": {"guid": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"}},
+            ]}}
         if name in ("IFCFileOperation", "GetElementsByType", "GetQuantitiesOfElements",
                     "SetDetailsOfElements", "DeleteElements", "MoveElements",
-                    "PublishPublisherSet", "CreateColumns", "CreateSlabs"):
+                    "PublishPublisherSet", "CreateColumns", "CreateSlabs",
+                    "SetInteriorElevationsDetails"):
             return {"succeeded": True, "result": {}}
         if name == "ExecuteAppCommand":
             return {"succeeded": True, "result": {}}

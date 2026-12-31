@@ -3,8 +3,8 @@
   "name": "archicad-hub",
   "display_name": "Archicad Hub",
   "version": "1.0.0",
-  "description": "Everything Archicad can do, as MCP tools: 921 commands, 1252 menu actions, opt-in desktop control and voice.",
-  "long_description": "Local MCP server for a running Archicad 25-30 instance.\n\nBundles a catalogue of 848 Tapir add-on commands and 73 built-in JSON API commands, each with a full JSON Schema, plus 1252 native menu actions. The model searches the catalogue, reads the exact schema of a command, then runs it.\n\nIncludes 14 curated tools for everyday work (model summary, quantities, model checks, walls, columns, slabs, IFC export, publishing), dry-run with parameter validation, a change journal and undo through Archicad's own undo stack.\n\nSafety modes: read-only, confirm-writes (default), full. Commands that change the project require confirm=true, destructive commands always do.\n\nProject names, paths and model data are sent to the MCP client. Requires Archicad running on this machine; writing to the model also requires the free Tapir add-on.\n\nVoice is on by default: `archicad-hub voice` opens a local page in Chrome or Edge that turns speech into text and text into speech, so the agent can answer aloud and ask the user questions by voice (archicad_voice_say, archicad_voice_ask, archicad_voice_listen). No Python audio dependencies: the browser does the recognition and synthesis.\n\nDesktop control is optional and off by default: set ARCHICAD_MCP_DESKTOP=1 and install archicad-mcp-hub[desktop] to let the agent take screenshots and use the mouse for dialogs and palettes that have no API. Looking is free; clicking, dragging and typing require confirm=true, and moving the pointer to a screen corner aborts the next action.",
+  "description": "Everything Archicad can do, as MCP tools: 921 commands, 1252 menu actions, desktop control, voice and GOST sheets.",
+  "long_description": "Local MCP server for a running Archicad 25-30 instance.\n\nBundles a catalogue of 848 Tapir add-on commands and 73 built-in JSON API commands, each with a full JSON Schema, plus 1252 native menu actions. The model searches the catalogue, reads the exact schema of a command, then runs it.\n\nIncludes 14 curated tools for everyday work (model summary, quantities, model checks, walls, columns, slabs, IFC export, publishing), dry-run with parameter validation, a change journal and undo through Archicad's own undo stack.\n\nSafety modes: read-only, confirm-writes (default), full. Commands that change the project require confirm=true, destructive commands always do.\n\nProject names, paths and model data are sent to the MCP client. Requires Archicad running on this machine; writing to the model also requires the free Tapir add-on.\n\nGOST sheets are built in: frame, title block (forms 3 and 6), filled fields and a layout check against sheet formats and margins (archicad_gost_sheet, archicad_gost_title_block, archicad_gost_check_layout), plus room elevations from corner points.\n\nVoice is on by default: `archicad-hub voice` opens a local page in Chrome or Edge that turns speech into text and text into speech, so the agent can answer aloud and ask the user questions by voice (archicad_voice_say, archicad_voice_ask, archicad_voice_listen). No Python audio dependencies: the browser does the recognition and synthesis.\n\nDesktop control is optional and off by default: set ARCHICAD_MCP_DESKTOP=1 and install archicad-mcp-hub[desktop] to let the agent take screenshots and use the mouse for dialogs and palettes that have no API. Looking is free; clicking, dragging and typing require confirm=true, and moving the pointer to a screen corner aborts the next action.",
   "author": {
     "name": "archicad-mcp-hub contributors",
     "url": "https://github.com/privne-sketch/archicad-mcp-hub"
@@ -27,8 +27,10 @@
     "desktop-automation",
     "mcp",
     "openbim",
+    "gost",
     "screenshots",
     "speech",
+    "spds",
     "tapir",
     "voice"
   ],
@@ -213,6 +215,22 @@
     {
       "name": "archicad_voice_ask",
       "description": "Ask a question aloud and wait for the user's spoken answer."
+    },
+    {
+      "name": "archicad_gost_sheet",
+      "description": "Draw a GOST sheet: frame, title block and filled fields (SVG, PDF, PNG, JPG)."
+    },
+    {
+      "name": "archicad_gost_title_block",
+      "description": "Geometry and field boxes of a GOST title block in millimetres."
+    },
+    {
+      "name": "archicad_gost_check_layout",
+      "description": "Check the project's layouts against GOST sheet formats and margins."
+    },
+    {
+      "name": "archicad_room_elevations",
+      "description": "Create interior elevations for rooms from their corner points."
     }
   ],
   "compatibility": {

@@ -12,7 +12,7 @@ An MCP server for Archicad. It bundles a generated catalogue of every Archicad c
 
 ```bash
 pip install -e ".[dev,plan]"
-python -m pytest -q                     # 143 tests, uses tests/fake_archicad.py
+python -m pytest -q                     # 159 tests, uses tests/fake_archicad.py
 python -m archicad_mcp_hub doctor       # environment check
 python scripts/build_catalog.py         # regenerate the catalogue from Tapir
 python scripts/build_bundle.py          # release/*.mcpb
@@ -48,6 +48,9 @@ python scripts/build_bundle.py          # release/*.mcpb
   `voice.py` talks to `voicebridge.py`, which relays events to an open browser page over SSE.
   `status()` must not start a bridge; `listen/speak/ask` may, and must raise `VoiceError`
   carrying the page URL when no page is connected. Keep spoken questions short.
+- **GOST geometry is public-standard, not plugin-derived.** `gost.py` implements ГОСТ 2.301,
+  2.104 and 21.101 from the open standards; the inner graphs of form 3 are a template, so
+  never call a sheet normative. `archicad_gost_check_layout` only reports formats and margins.
 - **Document safety changes** in `docs/SECURITY.md` and in the tool docstring: the model reads
   the docstrings, and they are the only place it learns the rules.
 
