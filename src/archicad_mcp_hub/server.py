@@ -45,6 +45,7 @@ from . import __version__
 from . import desktop as desktop_module
 from . import gost as gost_module
 from . import plan as plan_module
+from . import schedules as schedules_module
 from . import scripts as scripts_module
 from . import voice as voice_module
 from .archicad import Archicad, ArchicadError, discover
@@ -260,6 +261,17 @@ def _record(command: str, namespace: str, port: int | None, status: str,
         command=command, namespace=namespace, port=port, status=status,
         duration_ms=duration_ms, error=error, params=params, dry_run=dry_run, meta=meta,
     )
+
+
+def _detail_rows(details: dict | None) -> list[dict]:
+    """Rows of GetDetailsOfElements in both shapes: Tapir's detailsOfElements and the
+    old success/data list; failed items are skipped."""
+    rows = []
+    for entry in ((details or {}).get("detailsOfElements") or (details or {}).get("elements") or []):
+        if not entry.get("success", True) or entry.get("error"):
+            continue
+        rows.append(entry.get("data") or entry)
+    return rows
 
 
 def _run_tapir(command: str, params: dict, *, port: int = 0, confirm: bool = False,
@@ -563,10 +575,7 @@ def archicad_list_elements(element_type: str = "", port: int = 0, limit: int = 1
         "fields": ["elementId", "type", "id", "floorIndex", "layerIndex"],
     }, tapir=True) if items else {}
     rows = []
-    for entry in (details or {}).get("elements", []):
-        if not entry.get("success", True):
-            continue
-        data = entry.get("data") or entry
+    for data in _detail_rows(details):
         rows.append({
             "guid": _guid(data.get("elementId", {})) or _guid(data),
             "type": data.get("type"),
@@ -636,10 +645,7 @@ def archicad_check_model(element_type: str = "", port: int = 0) -> dict:
     empty_ids: list[dict] = []
     no_storey: list[dict] = []
     checked = 0
-    for entry in (details or {}).get("elements", []):
-        if not entry.get("success", True):
-            continue
-        data = entry.get("data") or {}
+    for data in _detail_rows(details):
         guid = _guid(data.get("elementId", {})) or _guid(data)
         element_id = data.get("id") or ""
         checked += 1
@@ -1085,8 +1091,25 @@ def archicad_gost_check_layout(port: int = 0) -> dict:
     Read-only, nothing is changed.
     """
     client = _client(port)
-    settings = client.run("GetLayoutSettings", {}, tapir=True)
-    return _shrink(gost_module.check_layout(settings or {}))
+    return _shrink(gost_module.check_layout(_layout_settings(client)))
+
+
+def _layout_settings(client) -> dict:
+    """GetLayoutSettings for every layout: the command needs database ids, so the
+    layouts are listed first (GetDatabases)."""
+    databases = (client.run("GetDatabases", {"types": ["Layout"]}, tapir=True) or {}).get("databases", [])
+    ids = [item["databaseId"] for item in databases if item.get("databaseId")]
+    if not ids:
+        return {"layoutSettings": []}
+    result = client.run("GetLayoutSettings",
+                        {"layoutDatabaseIds": [{"databaseId": guid} for guid in ids]}, tapir=True) or {}
+    settings = []
+    # The answer comes in the order of the request; errors carry no settings and are skipped.
+    for database_id, item in zip(ids, result.get("layoutSettings", []), strict=False):
+        if item.get("error"):
+            continue
+        settings.append({**item, "layoutDatabaseId": database_id})
+    return {"layoutSettings": settings}
 
 
 @tool
@@ -1145,6 +1168,157 @@ def archicad_room_elevations(rooms: list[dict], depth: float = 1.0,
                        {"interiorElevationsWithDetails": details},
                        port=port, confirm=confirm)
     return _shrink({**result, "created": created, "segmentNames": named})
+
+
+@tool
+def archicad_gost_template(sheets: list[str] | None = None, categories: list[dict] | None = None,
+                           project_info: list[str] | None = None, fix_layouts: bool = False,
+                           port: int = 0, confirm: bool = False, dry_run: bool = False) -> dict:
+    """Apply a GOST documentation template to the project through the API.
+
+    Instead of shipping a .tpl it builds what a template gives a project: zone
+    categories for the explication (Жилые, Общественные, ...), Project Info fields for
+    ТЭП that autotexts can show, and layouts with a master layout sized A3-A0 with the
+    GOST margins (20 mm left, 5 mm elsewhere). fix_layouts also sets those margins on
+    every existing layout, keeping its paper size.
+
+    Args:
+        sheets: Formats to create, e.g. ["A3", "A4"]; default ["A3"].
+        categories: Zone categories as {"name", "categoryCode", "color"}; the five
+            defaults are used when omitted. Existing categories are never overwritten.
+        project_info: Names of Project Info fields to create; default are the ТЭП fields.
+        fix_layouts: Also set the GOST margins on the existing layouts.
+        port: Archicad instance, 0 for the one that is running.
+        confirm: Required, the command changes the project.
+        dry_run: Return the planned commands without touching Archicad.
+
+    Returns:
+        The commands run with their results, or the plan when dry_run.
+    """
+    formats = [str(item).upper() for item in (sheets if sheets is not None else ["A3"])]
+    try:
+        for item in formats:
+            gost_module.paper_size(item)
+    except ValueError as exc:
+        raise ArchicadError(str(exc)) from exc
+    plan: list[tuple[str, dict]] = []
+    wanted = categories if categories is not None else schedules_module.DEFAULT_CATEGORIES
+    if wanted:
+        plan.append(("CreateZoneCategories", {"zoneCategoryDataArray": wanted, "overwriteExisting": False}))
+    fields = project_info if project_info is not None else schedules_module.TEP_FIELDS
+    if fields:
+        plan.append(("CreateProjectInfoFields", {"projectInfoFields": [
+            {"projectInfoName": name, "projectInfoValue": ""} for name in fields]}))
+    for item in formats:
+        width, height = gost_module.paper_size(item, "portrait")
+        plan.append(("CreateLayout", {"layoutsData": [{
+            "layoutName": f"ГОСТ {item}", "masterLayoutName": f"Макет ГОСТ {item}", "position": "last",
+            "paperWidth": width, "paperHeight": height,
+            "layoutParameters": {"horizontalSize": width, "verticalSize": height,
+                                 "leftMargin": gost_module.MARGIN_LEFT, "topMargin": gost_module.MARGIN,
+                                 "rightMargin": gost_module.MARGIN, "bottomMargin": gost_module.MARGIN},
+        }]}))
+    if fix_layouts:
+        settings = _layout_settings(_client(port)).get("layoutSettings", [])
+        layouts = [{"layoutDatabaseId": item["layoutDatabaseId"],
+                    "leftMargin": gost_module.MARGIN_LEFT, "topMargin": gost_module.MARGIN,
+                    "rightMargin": gost_module.MARGIN, "bottomMargin": gost_module.MARGIN}
+                   for item in settings]
+        if layouts:
+            plan.append(("SetLayoutSettings", {"layoutsData": layouts}))
+    if dry_run:
+        return _shrink({"dryRun": True, "steps": [{"command": name, "params": params} for name, params in plan],
+                        "note": "Nothing was sent to Archicad. Re-run with dry_run=false to apply."})
+    done = []
+    for name, params in plan:
+        result = _run_tapir(name, params, port=port, confirm=confirm)
+        done.append({"command": name, "ok": result.get("ok", True),
+                     "result": result.get("result")})
+    return _shrink({"applied": True, "steps": done,
+                    "note": "Layouts made by CreateLayout are empty: place drawings and the stamp "
+                            "from the master layout, or print sheets with archicad_gost_sheet."})
+
+
+@tool
+def archicad_explication(floor: int | None = None, area: str = "area", output: str = "csv",
+                         path: str = "", sheet: bool = False, sheet_format: str = "A4",
+                         port: int = 0) -> dict:
+    """Экспликация помещений: zones of the project as a table with totals by category and storey.
+
+    Args:
+        floor: Storey index (0 is the first storey); all storeys when omitted.
+        area: Which zone area to use: area (measured), netArea or calculatedArea.
+        output: csv, xlsx, svg, pdf, png or jpg; svg/pdf/png/jpg draw the table on a GOST sheet.
+        path: Where to save; by default gost/explication.<ext> next to the working directory.
+        sheet: Kept for older callers; any non-CSV/XLSX output already draws a sheet.
+        sheet_format: Sheet for the table, A4 by default.
+        port: Archicad instance, 0 for the one that is running.
+
+    Returns:
+        Rows (number, name, area, category, storey), totals and the files written.
+    """
+    client = _client(port)
+    collected = schedules_module.collect_zones(client)
+    schedule = schedules_module.explication(collected["zones"], area=area, floor=floor)
+    output = str(output).lower()
+    if output not in ("csv", "xlsx", "svg", "pdf", "png", "jpg", "jpeg"):
+        raise ArchicadError(f"Unknown output '{output}'. Choose from: csv, xlsx, svg, pdf, png, jpg")
+    fields = {"name": "Экспликация помещений"}
+    files = schedules_module.render(schedule, output, _schedule_path(output, path), fields,
+                                    sheet_format=sheet_format, area=area) if schedule["rows"] else []
+    return _shrink({**schedule, "files": files, "stories": collected["stories"],
+                    "note": None if schedule["rows"] else "No zones in the project: place Zones first."})
+
+
+def _schedule_path(output: str, path: str) -> str:
+    if path:
+        return path
+    directory = Path(os.environ.get("ARCHICAD_MCP_GOST_DIR") or Path.cwd() / "gost")
+    return str(directory / "explication")  # the extension is added per output format
+
+
+@tool
+def archicad_tep(area: str = "area", groups: dict | None = None, write: bool = False,
+                 port: int = 0, confirm: bool = False) -> dict:
+    """ТЭП of the building from zones: room count, total area, sums per category and storey.
+
+    ``groups`` sums chosen categories into an indicator, LabPP-style, e.g.
+    {"Площадь жилых помещений, м²": ["Жилые"]}. With write=true the totals are stored in
+    the Project Info fields the GOST template creates (ТЭП.*), so every autotext showing
+    them updates; fields that do not exist are listed, not created.
+
+    Args:
+        area: area, netArea or calculatedArea.
+        groups: Indicator name -> zone category names to sum.
+        write: Store the computed values in the Project Info fields (changes the project).
+        port: Archicad instance, 0 for the one that is running.
+        confirm: Required with write=true.
+
+    Returns:
+        indicators, sums per category and per storey, and the fields written.
+    """
+    client = _client(port)
+    zones = schedules_module.collect_zones(client)["zones"]
+    groups = groups or {schedules_module.TEP_RESIDENTIAL: ["Жилые"]}
+    report = schedules_module.tep(zones, groups=groups, area=area)
+    written, missing = [], []
+    if write:
+        values = {schedules_module.TEP_TOTAL: report["indicators"].get("Общая площадь помещений, м²"),
+                  schedules_module.TEP_RESIDENTIAL: report["indicators"].get(schedules_module.TEP_RESIDENTIAL),
+                  schedules_module.TEP_FLOORS: report["floorCount"]}
+        existing = {item.get("projectInfoName"): item.get("projectInfoId")
+                    for item in (client.run("GetProjectInfoFields", {}, tapir=True) or {}).get("fields", [])}
+        for name, value in values.items():
+            if value is None:
+                continue
+            if name not in existing:
+                missing.append(name)
+                continue
+            _run_tapir("SetProjectInfoField", {"projectInfoId": existing[name],
+                                               "projectInfoValue": str(value)}, port=port, confirm=confirm)
+            written.append({"field": name, "value": value})
+    return _shrink({**report, "written": written, "missingFields": missing,
+                    "note": ("Create the missing fields with archicad_gost_template." if missing else None)})
 
 
 # --------------------------------------------------------------------------- #

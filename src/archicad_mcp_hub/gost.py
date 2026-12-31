@@ -108,7 +108,8 @@ def _text(x: float, y: float, value: str, size: float = 3.0, anchor: str = "midd
             f'font-size="{size}" text-anchor="{anchor}"{transform}>{escape}</text>')
 
 
-def _svg(sheet_format: str, orientation: str, form: str, fields: dict) -> str:
+def _svg(sheet_format: str, orientation: str, form: str, fields: dict,
+          body: str | None = None) -> str:
     width, height = paper_size(sheet_format, orientation)
     block_w, block_h = TITLE_BLOCKS[form]
     block_x, block_y = width - MARGIN - block_w, height - MARGIN - block_h
@@ -165,6 +166,8 @@ def _svg(sheet_format: str, orientation: str, form: str, fields: dict) -> str:
         if value:
             parts.append(_text(block_x + x + w / 2, block_y + y + h / 2 + 1.1, value,
                                2.5 if w < 30 else 3.5))
+    if body:
+        parts.append(body)
     parts.append("</svg>")
     return "\n".join(parts)
 
@@ -180,12 +183,16 @@ def _output_path(output: str, sheet_format: str, form: str, path: str) -> Path:
 
 
 def render_sheet(sheet_format: str = "A3", orientation: str = "landscape", form: str = "3",
-                 fields: dict | None = None, output: str = "svg", path: str = "") -> dict:
-    """Draw a GOST sheet and save it as SVG, PDF, PNG or JPG."""
+                 fields: dict | None = None, output: str = "svg", path: str = "",
+                 body: str | None = None) -> dict:
+    """Draw a GOST sheet and save it as SVG, PDF, PNG or JPG.
+
+    ``body`` is optional SVG (a table, a drawing) drawn inside the frame above the stamp.
+    """
     if output not in ("svg", "pdf", "png", "jpg", "jpeg"):
         raise ValueError(f"Unknown output '{output}'. Choose from: svg, pdf, png, jpg")
     data = {**DEFAULT_FIELDS, **(fields or {})}
-    svg = _svg(sheet_format, orientation, form, data)
+    svg = _svg(sheet_format, orientation, form, data, body)
     target = _output_path(output, sheet_format, form, path)
     target.parent.mkdir(parents=True, exist_ok=True)
     if output == "svg":

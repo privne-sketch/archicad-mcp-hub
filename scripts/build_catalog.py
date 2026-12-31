@@ -24,6 +24,7 @@ from __future__ import annotations
 import argparse
 import ast
 import json
+import re
 import sys
 import urllib.request
 from pathlib import Path
@@ -245,10 +246,18 @@ def build_official(modules: dict[str, str]) -> list[dict]:
 # --------------------------------------------------------------------------- #
 # Main
 # --------------------------------------------------------------------------- #
+READ_PREFIX = re.compile(
+    r"^(Get|Is|Has|Find|List|Check|Count|Calculate|Query|Validate|Describe|Search|Test|Dump|Collect)(?=[A-Z])"
+)
+
+
 def classify(name: str) -> str:
     low = name.lower()
     if any(h in low for h in ("delete", "close", "remove", "clear", "reset")):
         return "destructive"
+    # The leading verb decides: GetLayoutSettings reads, although "Settings" contains "set".
+    if READ_PREFIX.match(name):
+        return "read"
     if any(h in low for h in WRITE_HINTS):
         return "write"
     if any(h in low for h in READ_HINTS):
