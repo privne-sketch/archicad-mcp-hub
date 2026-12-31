@@ -12,7 +12,7 @@ An MCP server for Archicad. It bundles a generated catalogue of every Archicad c
 
 ```bash
 pip install -e ".[dev,plan]"
-python -m pytest -q                     # 275 tests, uses tests/fake_archicad.py
+python -m pytest -q                     # 298 tests, uses tests/fake_archicad.py
 python -m archicad_mcp_hub doctor       # environment check
 python scripts/build_catalog.py         # regenerate the catalogue from Tapir
 python scripts/build_bundle.py          # release/*.mcpb
@@ -68,6 +68,12 @@ python scripts/build_bundle.py          # release/*.mcpb
 - **GOST geometry is public-standard, not plugin-derived.** `gost.py` implements ГОСТ 2.301,
   2.104 and 21.101 from the open standards; the inner graphs of form 3 are a template, so
   never call a sheet normative. `archicad_gost_check_layout` only reports formats and margins.
+- **The TV gets a picture, never a free hand.** `archicad_tv_*` may bind the voice bridge to
+  `0.0.0.0` (the TV cannot reach localhost) and may execute only view navigation on a remote key
+  press - `tv.KEY_ACTIONS` is the whitelist and `test_every_executable_remote_action_is_a_view_command`
+  keeps it so. A spoken request from the remote becomes a router plan that the agent confirms;
+  never add a key that creates, moves or deletes model elements. Do not put a device's MAC or
+  serial number in the repository: it comes from `ARCHICAD_MCP_TV_MAC` or the CLI `--mac`.
 - **Finish areas come from the model.** `archicad_finish_schedule` and
   `archicad_surface_quantities` read `GetSurfaceQuantitiesOfElements` and resolve attribute
   GUIDs through `GetSurfaces` / `GetBuildingMaterials`; never type an area by hand. A row is a

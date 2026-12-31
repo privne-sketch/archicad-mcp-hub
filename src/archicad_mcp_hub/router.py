@@ -123,6 +123,10 @@ TOOLS: dict[str, tuple[set[str], set[str] | None]] = {
     "archicad_room_elevations": ({"elevation"}, {"wall", "zone", "elevation"}),
     # None in the action set: a question about a documentation set often has no verb
     # («а что должно быть в дизайн-проекте?»), and the skills are the answer to it.
+    "archicad_tv_stream": ({"create", "template", "publish", None}, {"layout", "project"}),
+    "archicad_tv_project": ({"create", "template", None}, {"layout", "project"}),
+    "archicad_tv_status": ({"read", "help", None}, {"layout", "project"}),
+    "archicad_tv_remote": ({"read", None}, {"layout", "project"}),
     "archicad_drafting_layer": ({"create", "template", None}, {"layout"}),
     "archicad_collision_check": ({"read"}, {"layout"}),
     "archicad_skills_list": ({"read", "help", None}, None),
@@ -146,6 +150,12 @@ TOOL_HINTS = {
     "archicad_skill_audit": ("аудит", "проверь комплект", "чего не хватает", "полнота", "полнот"),
     "archicad_drafting_layer": ("оформи чертёж", "оформи лист", "на отдельном листе", "оформлени",
                                 "свой слой", "слой для листа", "штриховк", "маркировк"),
+    "archicad_tv_stream": ("на телевизор", "на тв ", "на тв,", "проекц", "поток на", "big screen"),
+    "archicad_tv_project": ("miracast", "беспроводной дисплей", "дублировать экран",
+                            "wireless display", "второй экран", "расширить экран"),
+    "archicad_tv_remote": ("пульт", "remote", "стрелк"),
+    "archicad_tv_status": ("телевизор", "ip телевизора", "какой телевизор", "tv status",
+                           "где телевизор", "настроить телевизор"),
     "archicad_surface_quantities": ("площадь поверхност", "площади поверхност", "площадь стен",
                                     "площадь отделки", "поверхностей стен", "квадратуру"),
     "archicad_finish_schedule": ("ведомость отделки", "отделк", "спецификац отделоч",
@@ -372,6 +382,13 @@ def route(text: str, *, catalog_search=None, scripts_find=None, menu_search=None
             coverage = 1.0 if any(obj in objects for obj in task.objects) else 0.0
         if name == "archicad_export_ifc" and "ifc" not in lower:
             coverage = 0.0
+        if name.startswith("archicad_tv_"):
+            # The TV is named in the request, not parsed out of it: «выведи на телевизор».
+            if ({"layout", "project"} & set(task.objects)
+                    or any(word in lower for word in TOOL_HINTS[name])):
+                coverage = max(coverage, 1.0)
+            else:
+                coverage = 0.0
         if name == "archicad_gost_sheet" and "plan" in task.objects:
             coverage *= 0.6  # a named drawing needs its content drafted, not just the frame
         if name == "archicad_drafting_layer" and not (

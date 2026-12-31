@@ -7,6 +7,7 @@
     archicad-hub doctor              # what is installed, running, configured
     archicad-hub catalog --search wall --group "Element Commands"
     archicad-hub voice               # push-to-talk page: speech in, speech out
+    archicad-hub tv --mac 58:5E:2F   # the workspace on the room's TV, remote as input
     archicad-hub voice ask "Какой этаж?"
     archicad-hub uninstall cursor
 """
@@ -16,6 +17,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import time
 
 from . import __version__
 
@@ -57,6 +59,15 @@ def build_parser() -> argparse.ArgumentParser:
     voice.add_argument("--type", dest="type_text", action="store_true",
                        help="Paste each phrase into the focused window and press Enter")
 
+    tv = sub.add_parser("tv", help="TV: project the workspace onto the room's TV and use its remote")
+    tv.add_argument("--port", type=int, default=None, help="Bridge port for the TV (default 8766)")
+    tv.add_argument("--mac", default="", help="TV MAC address or its first three octets")
+    tv.add_argument("--fps", type=float, default=2.0, help="Stream frames per second")
+    tv.add_argument("--quality", type=int, default=70, help="JPEG quality 20-95")
+    tv.add_argument("--no-stream", action="store_true", help="Only print the URL, do not stream")
+    tv.add_argument("--project", default=None, choices=["internal", "duplicate", "extend", "external"],
+                    help="Also switch the Windows display mode (Miracast)")
+
     catalog = sub.add_parser("catalog", help="Inspect the bundled command catalogue")
     catalog.add_argument("--search", default="")
     catalog.add_argument("--group", default="")
@@ -67,6 +78,21 @@ def build_parser() -> argparse.ArgumentParser:
     uninstall.add_argument("clients", nargs="*", default=[])
 
     return parser
+
+
+def _arp_text() -> str:
+    """``arp -a`` for the TV lookup; empty when the command is unavailable."""
+    import subprocess
+
+    for command in (["arp", "-a"], ["ip", "neigh"]):
+        try:
+            result = subprocess.run(command, capture_output=True, text=True, timeout=10,
+                                    check=False)
+        except (OSError, subprocess.SubprocessError):
+            continue
+        if result.returncode == 0 and result.stdout.strip():
+            return result.stdout
+    return ""
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -129,6 +155,41 @@ def main(argv: list[str] | None = None) -> int:
         except voice_module.VoiceError as exc:
             print(exc)
             return 1
+        return 0
+
+    if args.command == "tv":
+        import os
+
+        from . import tv as tv_module
+        from . import voice as voice_module
+
+        if args.port is not None:
+            os.environ["ARCHICAD_MCP_VOICE_PORT"] = str(args.port)
+        os.environ["ARCHICAD_MCP_VOICE_HOST"] = "0.0.0.0"  # the TV is not on localhost
+        if args.mac:
+            os.environ[tv_module.TV_MAC_ENV] = args.mac
+        if args.project:
+            _print(tv_module.display_switch(args.project))
+        found = tv_module.find_tv(_arp_text(), args.mac or os.environ.get(tv_module.TV_MAC_ENV, ""))
+        urls = [tv_module.tv_url(address, voice_module.port())
+                for address in tv_module.lan_addresses()]
+        if not args.no_stream:
+            voice_module.ensure_bridge()
+            stream = tv_module.TVStream(fps=args.fps, quality=args.quality).start()
+            voice_module._bridge.attach_stream(stream)
+        print(f"TV: {found['tv']['ip'] if found['tv'] else 'не найден в arp-таблице'}")
+        for url in urls:
+            print(f"Откройте на телевизоре: {url}")
+        if found["note"]:
+            print(found["note"])
+        if not args.no_stream:
+            print("Поток идёт: Ctrl+C — остановить.")
+            try:
+                while True:
+                    time.sleep(1)
+            except KeyboardInterrupt:
+                stream.stop()
+                voice_module.stop_bridge()
         return 0
 
     if args.command == "catalog":

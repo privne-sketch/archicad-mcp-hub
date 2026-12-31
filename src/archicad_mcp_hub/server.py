@@ -51,6 +51,7 @@ from . import router as router_module
 from . import schedules as schedules_module
 from . import scripts as scripts_module
 from . import skills as skills_module
+from . import tv as tv_module
 from . import voice as voice_module
 from .archicad import Archicad, ArchicadError, discover
 from .catalog import Catalog, default_catalog
@@ -60,6 +61,7 @@ from .plan import PlanError
 from .policy import Policy, PolicyBlocked
 from .scripts import ScriptError
 from .skills import SkillError
+from .tv import TVError
 from .voice import VoiceError
 
 INSTRUCTIONS = """\
@@ -139,7 +141,7 @@ def tool(fn):
         try:
             return fn(*args, **kwargs)
         except (ArchicadError, PolicyBlocked, DesktopError, PlanError, ScriptError,
-                SkillError, VoiceError) as exc:
+                SkillError, TVError, VoiceError) as exc:
             message = exc.message if isinstance(exc, ArchicadError) else str(exc)
             raise ToolError(message) from exc
 
@@ -1853,6 +1855,183 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+
+
+# --------------------------------------------------------------------------- #
+# TV: the picture on the room's screen and the remote in the hand
+# --------------------------------------------------------------------------- #
+def _arp_table() -> str:
+    """``arp -a`` of this computer; empty when the command is not available."""
+    import subprocess
+
+    for command in (["arp", "-a"], ["ip", "neigh"]):
+        try:
+            result = subprocess.run(command, capture_output=True, text=True, timeout=10,
+                                    check=False)
+        except (OSError, subprocess.SubprocessError):
+            continue
+        if result.returncode == 0 and result.stdout.strip():
+            return result.stdout
+    return ""
+
+
+def _tv_stream() -> tv_module.TVStream:
+    """The stream attached to the voice bridge, started on demand."""
+    bridge = voice_module._bridge
+    if bridge is None or not bridge.running:
+        voice_module.ensure_bridge()
+        bridge = voice_module._bridge
+    stream = bridge.stream() if bridge is not None else None
+    if stream is None:
+        stream = tv_module.TVStream().start()
+        bridge.attach_stream(stream)
+    return stream
+
+
+@tool
+def archicad_tv_status(mac: str = "") -> dict:
+    """Where the TV is and how to open the workspace on it.
+
+    Reads the computer's LAN addresses, looks for the TV in the ARP table (by the MAC address
+    from the sticker on the back of the TV, or by the vendor prefix), and reports the voice
+    bridge state with the URL to open in the TV's browser.
+
+    Args:
+        mac: TV's MAC address or its first three octets, e.g. "58:5E:2F". Empty uses
+            ``ARCHICAD_MCP_TV_MAC``; when that is unset, every ARP neighbour is a candidate.
+
+    Returns:
+        LAN addresses, the TV found (or the candidates), the bridge URL for the TV, the stream
+        state and the remote keys the page understands.
+    """
+    bridge = voice_module._bridge
+    bridge_status = bridge.status() if bridge is not None else {"running": False, "bridge": None}
+    addresses = tv_module.lan_addresses()
+    wanted = mac or os.environ.get(tv_module.TV_MAC_ENV, "")
+    found = tv_module.find_tv(_arp_table(), wanted)
+    port = int(os.environ.get("ARCHICAD_MCP_VOICE_PORT", "8766"))
+    urls = [tv_module.tv_url(address, port) for address in addresses]
+    return _shrink({
+        "lanAddresses": addresses,
+        "tv": found["tv"],
+        "candidates": found["candidates"][:10],
+        "mac": wanted or None,
+        "note": found["note"],
+        "bridge": {**bridge_status, "tvUrls": urls},
+        "stream": (bridge.stream().status() if bridge is not None and bridge.stream() else None),
+        "remoteKeys": tv_module.remote_keys(),
+        "hint": ("Откройте на телевизоре " + (urls[0] if urls else "http://<ip-компьютера>:8766/tv")
+                 + " в браузере телевизора — это поток Archicad и управление пультом."),
+    })
+
+
+@tool
+def archicad_tv_stream(action: str = "start", fps: float = 2.0, quality: int = 70,
+                       port: int = 0) -> dict:
+    """Show the Archicad window on the TV through its browser (MJPEG stream).
+
+    Starts or stops the stream the TV page shows at ``http://<computer-ip>:8766/tv``. The page
+    is written for a couch: large type, safe areas for TV overscan, remote-key navigation, and
+    voice through the browser's speech recognition or the computer's microphone. Needs the
+    desktop extra (Pillow) for the JPEG frames.
+
+    Args:
+        action: start or stop.
+        fps: Frames per second, 0.2 to 15 (default 2): enough to follow the drawing, light on Wi-Fi.
+        quality: JPEG quality 20 to 95 (default 70).
+        port: Archicad instance, 0 for the one that is running (kept for symmetry; the stream
+            goes to the voice bridge, not to Archicad).
+
+    Returns:
+        The URL to open on the TV, the stream settings and the state of the bridge.
+    """
+    action = str(action).strip().lower()
+    if action not in ("start", "stop"):
+        raise ArchicadError(f"Unknown action '{action}'. Choose from: start, stop.")
+    if action == "stop":
+        bridge = voice_module._bridge
+        stream = bridge.stream() if bridge is not None else None
+        if stream is not None:
+            stream.stop()
+            bridge.attach_stream(None)
+        return _shrink({"stream": "stopped", "note": "Поток остановлен; на телевизоре страница "
+                                                     "покажет подсказку."})
+    stream = _tv_stream()
+    stream.fps = max(0.2, min(float(fps), 15.0))
+    stream.quality = max(20, min(int(quality), 95))
+    addresses = tv_module.lan_addresses()
+    port_number = int(os.environ.get("ARCHICAD_MCP_VOICE_PORT", "8766"))
+    return _shrink({
+        "stream": "running",
+        "urls": [tv_module.tv_url(address, port_number) for address in addresses],
+        "settings": {"fps": stream.fps, "quality": stream.quality, "width": stream.width},
+        "bridge": voice_module._bridge.status() if voice_module._bridge else None,
+        "note": "Откройте этот адрес в браузере телевизора. Для Miracast вместо потока вызовите "
+                "archicad_tv_project(mode='duplicate').",
+    })
+
+
+@tool
+def archicad_tv_project(mode: str = "duplicate", open_panel: bool = False) -> dict:
+    """Project the whole desktop onto the TV with Windows' wireless display (Miracast).
+
+    ``open_panel=true`` first opens «Connect to a wireless display» (on the Xiaomi TV the same
+    mode is called Screen Cast / Miracast) — that is the one-time pairing. Then the display mode
+    is switched with Windows' own ``DisplaySwitch.exe``: duplicate (the same picture on both
+    screens), extend (the TV becomes a second screen for Archicad), internal (back to the PC).
+
+    Args:
+        mode: internal, duplicate, extend or external.
+        open_panel: Open the wireless display panel before switching.
+
+    Returns:
+        The command run, its output and what to do on the TV if the panel was opened.
+    """
+    panel = tv_module.open_connect_panel() if open_panel else None
+    switched = tv_module.display_switch(mode)
+    return _shrink({**switched, "connectPanel": panel,
+                    "note": " ".join(part for part in (switched.get("note"),
+                                                        (panel or {}).get("note")) if part) or None})
+
+
+@tool
+def archicad_tv_remote(key: str, port: int = 0) -> dict:
+    """Act on a TV remote key: next or previous sheet, 3D on/off, or a voice command.
+
+    The TV page sends its key presses here. Only view navigation is executed directly —
+    pressing the remote is the user's confirmation, and no key can change the project. «Enter»
+    starts a voice command: the transcript goes through the router and comes back as a plan,
+    which the agent confirms before anything is written.
+
+    Args:
+        key: A key as the TV browser reports it: ArrowLeft, ArrowRight, ArrowUp, ArrowDown,
+            Enter, Back, Home, MediaPlayPause.
+        port: Archicad instance, 0 for the one that is running.
+
+    Returns:
+        The action, its label, what was executed, and the plan for a voice command.
+    """
+    action = tv_module.remote_action(key)
+    answer: dict[str, Any] = {"key": key, "action": action["action"], "label": action["label"]}
+    if action["action"] == "unknown":
+        answer["note"] = action["note"]
+        return _shrink(answer)
+    if action["action"] == "voice":
+        heard = voice_module.listen()
+        plan = _route(heard.get("text", ""))
+        answer.update({"transcript": heard.get("text"), "plan": plan,
+                       "note": "Скажите «да», чтобы выполнить план, или уточните задачу."})
+        return _shrink(answer)
+    if action["action"] in ("next", "previous", "toggle_3d"):
+        command = action["menuAction"]
+        result = archicad_run_menu_action.__wrapped__(command, port=port,
+                                                      text=action["label"], confirm=True)
+        answer["executed"] = {"menuAction": command, "ok": result.get("ok", True)}
+        answer["answer"] = action["label"]
+        return _shrink(answer)
+    answer["note"] = ("Этой клавише не назначено действие в проекте: скажите голосом, что сделать, "
+                     "и агент подготовит план.")
+    return _shrink(answer)
 
 
 # --------------------------------------------------------------------------- #

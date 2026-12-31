@@ -21,6 +21,7 @@ from __future__ import annotations
 import json
 import queue
 import threading
+import time
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
@@ -166,6 +167,10 @@ class Bridge:
         self._clients: set[queue.Queue] = set()
         self._pending: dict[str, tuple[threading.Event, dict[str, Any]]] = {}
         self._transcripts: queue.Queue[str] = queue.Queue()
+        # The TV channel: a stream of the Archicad window and the remote's key presses.
+        self._tv_lock = threading.Lock()
+        self._tv_stream = None
+        self._tv_remote: queue.Queue = queue.Queue()
 
     # ---------------------------------------------------------------- lifecycle
     def start(self) -> Bridge:
@@ -301,6 +306,35 @@ class Bridge:
         return True
 
     # --------------------------------------------------------------- dictation
+    # ---------------------------------------------------------------------- TV
+    def attach_stream(self, stream) -> None:
+        """Serve ``stream`` (a :class:`archicad_mcp_hub.tv.TVStream`) at ``/stream.mjpg``."""
+        with self._tv_lock:
+            self._tv_stream = stream
+        self._publish({"type": "tv", "stream": stream is not None})
+
+    def stream(self):
+        with self._tv_lock:
+            return self._tv_stream
+
+    def remote_key(self, key: str) -> dict[str, Any]:
+        """Remember a remote key press for the next ``/tv/key`` consumer."""
+        entry = {"key": key, "at": time.time()}
+        self._tv_remote.put(entry)
+        return entry
+
+    def next_remote_key(self, timeout: float = 0.0) -> dict[str, Any] | None:
+        try:
+            return self._tv_remote.get(timeout=timeout)
+        except queue.Empty:
+            return None
+
+    def tv_state(self) -> dict[str, Any]:
+        stream = self.stream()
+        return {"stream": stream is not None,
+                "streamStatus": stream.status() if stream is not None else None,
+                "remoteKeys": len(self._tv_remote.queue)}
+
     def push_transcript(self, text: str) -> None:
         if text and text.strip():
             self._transcripts.put(text.strip())
@@ -327,13 +361,39 @@ class _Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def _page(self) -> None:
-        body = PAGE.encode("utf-8")
+    def _page(self, body: bytes | None = None, content_type: str = "text/html; charset=utf-8") -> None:
+        body = body if body is not None else PAGE.encode("utf-8")
         self.send_response(200)
-        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
+
+    def _stream(self) -> None:
+        """MJPEG of the Archicad window: one JPEG per frame, until the page disconnects."""
+        from . import tv as tv_module
+
+        stream = self.server.bridge.stream()  # type: ignore[attr-defined]
+        if stream is None:
+            self._json(409, {"ok": False, "error": "stream is not running",
+                             "hint": "archicad_tv_stream(action='start')"})
+            return
+        head, part = tv_module.mjpeg_headers()
+        stream.clients += 1
+        try:
+            self.wfile.write(head)
+            self.wfile.flush()
+            while True:
+                frame = stream.frame(timeout=5.0)
+                if frame is None:
+                    continue
+                data, _ = frame
+                self.wfile.write(part + str(len(data)).encode() + b"\r\n\r\n" + data + b"\r\n")
+                self.wfile.flush()
+        except (BrokenPipeError, ConnectionResetError, OSError):
+            pass
+        finally:
+            stream.clients = max(0, stream.clients - 1)
 
     def _events(self) -> None:
         self.send_response(200)
@@ -369,6 +429,14 @@ class _Handler(BaseHTTPRequestHandler):
             self._json(200, self.server.bridge.status())  # type: ignore[attr-defined]
         elif path == "/events":
             self._events()
+        elif path == "/tv":
+            from . import tv as tv_module
+
+            self._page(tv_module.tv_page().encode("utf-8"))
+        elif path == "/stream.mjpg":
+            self._stream()
+        elif path == "/tv/state":
+            self._json(200, self.server.bridge.tv_state())  # type: ignore[attr-defined]
         elif path == "/next":
             timeout = float(parse_qs(urlparse(self.path).query).get("timeout", ["1"])[0])
             self._json(200, {"text": self.server.bridge.next_transcript(timeout)})  # type: ignore[attr-defined]
@@ -404,6 +472,16 @@ class _Handler(BaseHTTPRequestHandler):
                 self._json(200, bridge.ask(payload.get("question", ""),
                                            float(payload.get("timeout_s", 60)),
                                            payload.get("id")))
+            elif path == "/tv/key":
+                self._json(200, bridge.remote_key(str(payload.get("key", ""))))
+            elif path == "/tv/voice":
+                text = str(payload.get("text", "")).strip()
+                if text:
+                    bridge.push_transcript(text)
+                    bridge._publish({"type": "transcript", "text": text})
+                self._json(200 if text else 400, {"ok": bool(text), "chars": len(text)})
+            elif path == "/tv/listen":
+                self._json(200, bridge.listen(float(payload.get("timeout_s", 30))))
             else:
                 self._json(404, {"ok": False, "error": "not found"})
         except VoiceError as exc:
