@@ -5,12 +5,12 @@ build-backend = "hatchling.build"
 [project]
 name = "archicad-mcp-hub"
 version = "1.0.0"
-description = "MCP server for Archicad: every Tapir command, every JSON API command and every menu action, from Codex, ChatGPT, Claude or Cursor."
+description = "MCP server for Archicad: every Tapir command, every JSON API command and every menu action, from Codex, ChatGPT, Claude or Cursor - with voice, a wireless microphone and the workspace on the room's TV."
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
 authors = [{ name = "archicad-mcp-hub contributors" }]
-keywords = ["archicad", "bim", "mcp", "ai", "tapir", "graphisoft", "codex", "chatgpt", "voice", "speech"]
+keywords = ["archicad", "bim", "mcp", "ai", "tapir", "graphisoft", "codex", "chatgpt", "voice", "speech", "microphone", "television"]
 classifiers = [
   "Development Status :: 5 - Production/Stable",
   "Intended Audience :: End Users/Desktop",

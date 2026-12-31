@@ -52,7 +52,7 @@
 | «открой диалог настроек и поставь галочку» | desktop | скриншот → действовать по картинке; если зрение выключено — подсказка включить `ARCHICAD_MCP_DESKTOP=1` |
 | «выведи Archicad на телевизор» | tool | `archicad_tv_stream` — MJPEG-поток в браузер телевизора |
 | «дублировать экран на второй экран» | tool | `archicad_tv_project(mode="duplicate")` — Miracast через `DisplaySwitch.exe` |
-| «пульт не работает» | tool | `archicad_tv_remote` — какие клавиши страница понимает |
+| «какой ip у телевизора» | tool | `archicad_tv_status` — адреса компьютера, телевизор из ARP, состояние моста |
 | «какой микрофон слышит комнату» | tool | `archicad_voice_microphone` — устройства записи ОС и уровень со страницы |
 | «включи без рук» | tool | `archicad_voice_handsfree(action="start")` — непрерывное прослушивание |
 | «ну давай как в прошлый раз» | clarify | спросить, что именно сделать |
