@@ -137,6 +137,142 @@
       "description": "Undo through Archicad's own undo stack."
     },
     {
+      "name": "archicad_plan_read",
+      "description": "Break a floor plan down into rooms, areas, ceiling heights, walls and totals."
+    },
+    {
+      "name": "archicad_plan_draw",
+      "description": "Draw a floor plan as a sheet: vector PDF, JPG, PNG or SVG with an explication table."
+    },
+    {
+      "name": "archicad_scripts_search",
+      "description": "Find a ready-made Tapir script by task: 94 scripts from the palette, marketplace and community."
+    },
+    {
+      "name": "archicad_script_read",
+      "description": "Show a Tapir script: what it does, what it may change and its code."
+    },
+    {
+      "name": "archicad_script_run",
+      "description": "Run a Tapir script against the open Archicad the way the palette does."
+    },
+    {
+      "name": "archicad_script_install",
+      "description": "Copy a Tapir script into Documents/Tapir/custom-scripts for the palette."
+    },
+    {
+      "name": "archicad_tapir_update",
+      "description": "Compare the installed Tapir add-on with the newest release."
+    },
+    {
+      "name": "archicad_gost_sheet",
+      "description": "Draw a GOST sheet: frame, title block and filled fields (SVG, PDF, PNG, JPG)."
+    },
+    {
+      "name": "archicad_gost_title_block",
+      "description": "Geometry and field boxes of a GOST title block in millimetres."
+    },
+    {
+      "name": "archicad_gost_check_layout",
+      "description": "Check the project's layouts against GOST sheet formats and margins."
+    },
+    {
+      "name": "archicad_room_elevations",
+      "description": "Create interior elevations for rooms from their corner points."
+    },
+    {
+      "name": "archicad_gost_template",
+      "description": "GOST project template through the API: zone categories, ТЭП fields, layouts."
+    },
+    {
+      "name": "archicad_explication",
+      "description": "Room schedule (экспликация) from zones: CSV, XLSX or a table on a GOST sheet."
+    },
+    {
+      "name": "archicad_tep",
+      "description": "Building indicators from zones; optionally writes them to Project Info fields."
+    },
+    {
+      "name": "archicad_surface_quantities",
+      "description": "Exposed surface areas of construction elements by building material and surface."
+    },
+    {
+      "name": "archicad_finish_schedule",
+      "description": "Ведомость отделки: surface areas by material and surface as CSV, XLSX or a GOST sheet."
+    },
+    {
+      "name": "archicad_route",
+      "description": "Choose the cheapest reliable way to do a task (tool, commands, script, menu, vision) and return the plan."
+    },
+    {
+      "name": "archicad_run_plan",
+      "description": "Run the tool/command steps of a plan in order, one model call for many Archicad calls."
+    },
+    {
+      "name": "archicad_voice_task",
+      "description": "Listen for a spoken task and route it: transcript plus plan, optionally executed."
+    },
+    {
+      "name": "archicad_voice_status",
+      "description": "Voice bridge: is a browser page connected for speech in and speech out?"
+    },
+    {
+      "name": "archicad_voice_listen",
+      "description": "Record the user's microphone and return the transcript."
+    },
+    {
+      "name": "archicad_voice_say",
+      "description": "Speak text aloud through the user's speakers."
+    },
+    {
+      "name": "archicad_voice_ask",
+      "description": "Ask a question aloud and wait for the user's spoken answer."
+    },
+    {
+      "name": "archicad_drafting_layer",
+      "description": "Prepare one sheet's drawing: its own layer, other sheets' layers hidden, collisions checked."
+    },
+    {
+      "name": "archicad_collision_check",
+      "description": "Check that labels, comments, dimensions and area texts do not overlap; leader lines may cross."
+    },
+    {
+      "name": "archicad_skills_list",
+      "description": "List the bundled project skills: what a complete design project consists of."
+    },
+    {
+      "name": "archicad_skill_read",
+      "description": "Read one skill: the sheet list, what goes on each sheet, schedules and the text part."
+    },
+    {
+      "name": "archicad_skill_audit",
+      "description": "Check the open project against a skill's checklist of sheets: present, missing, what belongs on them."
+    },
+    {
+      "name": "archicad_voice_microphone",
+      "description": "Choose the microphone the computer listens with: a wireless receiver, a USB mic."
+    },
+    {
+      "name": "archicad_voice_handsfree",
+      "description": "Hands-free listening: every phrase spoken in the room becomes a task."
+    },
+    {
+      "name": "archicad_tv_status",
+      "description": "Where the TV is: LAN addresses, ARP lookup, bridge URL and remote keys."
+    },
+    {
+      "name": "archicad_tv_stream",
+      "description": "Stream the Archicad window to the TV's browser as MJPEG."
+    },
+    {
+      "name": "archicad_tv_project",
+      "description": "Project the desktop onto the TV with Windows Miracast and DisplaySwitch."
+    },
+    {
+      "name": "archicad_tv_remote",
+      "description": "Act on a TV remote key: sheet navigation, 3D, or a voice command."
+    },
+    {
       "name": "desktop_status",
       "description": "Whether desktop control is available, and why not if it is not."
     },
@@ -171,134 +307,6 @@
     {
       "name": "desktop_hotkey",
       "description": "Press a key combination. Requires confirm=true."
-    },
-    {
-      "name": "archicad_plan_read",
-      "description": "Break a floor plan down into rooms, areas, ceiling heights, walls and totals."
-    },
-    {
-      "name": "archicad_plan_draw",
-      "description": "Draw a floor plan as a sheet: vector PDF, JPG, PNG or SVG with an explication table."
-    },
-    {
-      "name": "archicad_scripts_search",
-      "description": "Find a ready-made Tapir script by task: 94 scripts from the palette, marketplace and community."
-    },
-    {
-      "name": "archicad_script_read",
-      "description": "Show a Tapir script: what it does, what it may change and its code."
-    },
-    {
-      "name": "archicad_script_run",
-      "description": "Run a Tapir script against the open Archicad the way the palette does."
-    },
-    {
-      "name": "archicad_script_install",
-      "description": "Copy a Tapir script into Documents/Tapir/custom-scripts for the palette."
-    },
-    {
-      "name": "archicad_tapir_update",
-      "description": "Compare the installed Tapir add-on with the newest release."
-    },
-    {
-      "name": "archicad_voice_status",
-      "description": "Voice bridge: is a browser page connected for speech in and speech out?"
-    },
-    {
-      "name": "archicad_voice_listen",
-      "description": "Record the user's microphone and return the transcript."
-    },
-    {
-      "name": "archicad_voice_say",
-      "description": "Speak text aloud through the user's speakers."
-    },
-    {
-      "name": "archicad_voice_ask",
-      "description": "Ask a question aloud and wait for the user's spoken answer."
-    },
-    {
-      "name": "archicad_gost_sheet",
-      "description": "Draw a GOST sheet: frame, title block and filled fields (SVG, PDF, PNG, JPG)."
-    },
-    {
-      "name": "archicad_gost_title_block",
-      "description": "Geometry and field boxes of a GOST title block in millimetres."
-    },
-    {
-      "name": "archicad_gost_check_layout",
-      "description": "Check the project's layouts against GOST sheet formats and margins."
-    },
-    {
-      "name": "archicad_room_elevations",
-      "description": "Create interior elevations for rooms from their corner points."
-    },
-    {
-      "name": "archicad_explication",
-      "description": "Room schedule (экспликация) from zones: CSV, XLSX or a table on a GOST sheet."
-    },
-    {
-      "name": "archicad_tep",
-      "description": "Building indicators from zones; optionally writes them to Project Info fields."
-    },
-    {
-      "name": "archicad_gost_template",
-      "description": "GOST project template through the API: zone categories, ТЭП fields, layouts."
-    },
-    {
-      "name": "archicad_route",
-      "description": "Choose the cheapest reliable way to do a task (tool, commands, script, menu, vision) and return the plan."
-    },
-    {
-      "name": "archicad_run_plan",
-      "description": "Run the tool/command steps of a plan in order, one model call for many Archicad calls."
-    },
-    {
-      "name": "archicad_voice_task",
-      "description": "Listen for a spoken task and route it: transcript plus plan, optionally executed."
-    },
-    {
-      "name": "archicad_skills_list",
-      "description": "List the bundled project skills: what a complete design project consists of."
-    },
-    {
-      "name": "archicad_skill_read",
-      "description": "Read one skill: the sheet list, what goes on each sheet, schedules and the text part."
-    },
-    {
-      "name": "archicad_skill_audit",
-      "description": "Check the open project against a skill's checklist of sheets: present, missing, what belongs on them."
-    },
-    {
-      "name": "archicad_drafting_layer",
-      "description": "Prepare one sheet's drawing: its own layer, other sheets' layers hidden, collisions checked."
-    },
-    {
-      "name": "archicad_collision_check",
-      "description": "Check that labels, comments, dimensions and area texts do not overlap; leader lines may cross."
-    },
-    {
-      "name": "archicad_surface_quantities",
-      "description": "Exposed surface areas of construction elements by building material and surface."
-    },
-    {
-      "name": "archicad_finish_schedule",
-      "description": "Ведомость отделки: surface areas by material and surface as CSV, XLSX or a GOST sheet."
-    },
-    {
-      "name": "archicad_tv_status",
-      "description": "Where the TV is: LAN addresses, ARP lookup, bridge URL and remote keys."
-    },
-    {
-      "name": "archicad_tv_stream",
-      "description": "Stream the Archicad window to the TV's browser as MJPEG."
-    },
-    {
-      "name": "archicad_tv_project",
-      "description": "Project the desktop onto the TV with Windows Miracast and DisplaySwitch."
-    },
-    {
-      "name": "archicad_tv_remote",
-      "description": "Act on a TV remote key: sheet navigation, 3D, or a voice command."
     }
   ],
   "compatibility": {

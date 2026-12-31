@@ -373,7 +373,8 @@ def tv_page(url: str = "") -> str:
 <main>
   <header>
     <h1>Archicad · рабочее место</h1>
-    <div id="state">подключение…</div>
+    <div><div id="state">подключение…</div><div id="mic" style="font-size:22px;color:#6f8296">
+      микрофон компьютера</div></div>
   </header>
   <section id="screen">
     <img id="stream" alt="Рабочее место Archicad" hidden>
@@ -475,10 +476,22 @@ events.onmessage = (message) => {
     if (data.type === 'transcript') setState('«' + data.text + '»', true);
     if (data.type === 'tv') { if (data.stream) startStream(); else {
       stream.hidden = true; hint.hidden = false; setState('поток остановлен', false); } }
+    if (data.type === 'continuous') {
+      const mic = document.getElementById('mic');
+      mic.textContent = data.on ? ('без рук: слушаю ' + (data.deviceId ? 'выбранный микрофон' : 'микрофон'))
+                                : 'без рук: выключено';
+      mic.style.color = data.on ? '#6ee7a8' : '#6f8296';
+    }
   } catch (error) { /* not a data event */ }
 };
 events.onopen = () => setState('подключено', true);
-fetch('/tv/state').then((r) => r.json()).then((data) => { if (data.stream) startStream(); });
+fetch('/tv/state').then((r) => r.json()).then((data) => {
+  if (data.stream) startStream();
+  const mic = document.getElementById('mic');
+  mic.textContent = data.continuous ? ('без рук: слушаю' + (data.deviceId ? ' выбранный микрофон' : ''))
+                                    : 'без рук: выключено';
+  mic.style.color = data.continuous ? '#6ee7a8' : '#6f8296';
+});
 </script>
 </body>
 </html>

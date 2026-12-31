@@ -57,12 +57,32 @@ PAGE = """<!doctype html>
   #last { max-width: 720px; min-height: 28px; padding: 0 20px; text-align: center;
           color: #c9d6e2; }
   small { color: #6f8296; max-width: 620px; text-align: center; padding: 0 20px; }
+  #mics { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  #mics label { color: #8fa3b5; font-size: 15px; }
+  #mics small { max-width: 560px; line-height: 1.35; }
+  #mic { background: #141b23; color: #e8edf2; border: 1px solid #2f3b47; border-radius: 8px;
+         padding: 8px 10px; font: inherit; max-width: 420px; }
+  #level { font-size: 15px; color: #6f8296; min-height: 20px; }
+  #level.live { color: #6ee7a8; }
+  #handsfree { background: #1b232c; color: #e8edf2; border: 1px solid #2f3b47;
+               border-radius: 999px; padding: 10px 18px; font: inherit; cursor: pointer; }
+  #handsfree.on { background: #7c2d2d; border-color: #e05d5d; }
+  body.handsfree #talk { border-color: #e05d5d; }
 </style>
 </head>
 <body>
 <h1>Голосовой ввод для Archicad</h1>
 <div id="state">Подключение…</div>
 <button id="talk" title="Нажмите и говорите">Нажмите и говорите</button>
+<div id="mics">
+  <label for="mic">Микрофон</label>
+  <select id="mic" title="Устройство записи"></select>
+  <div id="level">уровень: —</div>
+  <button id="handsfree">Без рук: выкл</button>
+  <small id="micnote">Распознавание слушает микрофон по умолчанию из настроек звука
+  (поставьте там приёмник DJI или другой внешний микрофон). Уровень показывает, какой
+  микрофон реально слышит комнату.</small>
+</div>
 <div id="last"></div>
 <small>Chrome или Edge. Пробел тоже начинает запись. Сказанное печатается в терминале
 и попадает в буфер обмена.</small>
@@ -120,6 +140,122 @@ function post(path, body) {
   }).catch(() => {});
 }
 
+/* --- Microphones ---------------------------------------------------------- *
+ * SpeechRecognition listens to the system's default input and cannot be pointed
+ * at a device, so the point of the picker is proof: the meter shows which device
+ * actually hears the room. A wireless receiver (DJI Mic Mini, Rode, a USB mic)
+ * is chosen as the default recording device in the OS sound settings. */
+const micSelect = document.getElementById("mic");
+const levelText = document.getElementById("level");
+const handsfreeButton = document.getElementById("handsfree");
+let audioContext = null;
+let analyser = null;
+let levelTimer = null;
+let stream = null;
+let handsfree = false;
+let handsfreeRecognition = null;
+
+async function refreshDevices() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) {
+    levelText.textContent = "браузер не отдаёт список микрофонов";
+    return;
+  }
+  try {
+    /* Permission first: without it the labels are empty. */
+    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    audioContext = audioContext || new (window.AudioContext || window.webkitAudioContext)();
+    if (audioContext.state === "suspended") audioContext.resume();
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    const inputs = devices.filter((device) => device.kind === "audioinput");
+    const known = inputs.filter((device) => device.label);
+    micSelect.innerHTML = "";
+    inputs.forEach((device, index) => {
+      const option = document.createElement("option");
+      option.value = device.deviceId;
+      option.textContent = device.label || ("микрофон " + (index + 1));
+      micSelect.appendChild(option);
+    });
+    post("/devices", { devices: inputs.map((device, index) => ({
+      deviceId: device.deviceId, label: device.label || ("микрофон " + (index + 1)),
+      kind: "capture", level: known.length ? 0 : null })) });
+    watchLevel(micSelect.value);
+  } catch (error) {
+    levelText.textContent = "нет доступа к микрофону: " + error.name;
+  }
+}
+
+async function watchLevel(deviceId) {
+  if (levelTimer) { clearInterval(levelTimer); levelTimer = null; }
+  if (stream) { stream.getTracks().forEach((track) => track.stop()); stream = null; }
+  try {
+    stream = await navigator.mediaDevices.getUserMedia(
+      { audio: deviceId ? { deviceId: { exact: deviceId } } : true });
+    const source = audioContext.createMediaStreamSource(stream);
+    analyser = audioContext.createAnalyser();
+    analyser.fftSize = 512;
+    source.connect(analyser);
+    const buffer = new Uint8Array(analyser.fftSize);
+    levelTimer = setInterval(() => {
+      analyser.getByteTimeDomainData(buffer);
+      let sum = 0;
+      for (const value of buffer) { const sample = (value - 128) / 128; sum += sample * sample; }
+      const rms = Math.sqrt(sum / buffer.length);
+      const percent = Math.min(100, Math.round(rms * 400));
+      levelText.textContent = "уровень: " + (percent < 1 ? "—" : percent + "%");
+      levelText.classList.toggle("live", percent >= 2);
+      post("/devices", { devices: [{ deviceId: deviceId, level: percent, kind: "capture" }] });
+    }, 400);
+  } catch (error) {
+    levelText.textContent = "этот микрофон недоступен: " + error.name;
+  }
+}
+
+function setHandsFree(on, announce = true) {
+  handsfree = !!on;
+  document.body.classList.toggle("handsfree", handsfree);
+  handsfreeButton.classList.toggle("on", handsfree);
+  handsfreeButton.textContent = "Без рук: " + (handsfree ? "вкл" : "выкл");
+  if (handsfree && !handsfreeRecognition) startHandsFree();
+  if (!handsfree && handsfreeRecognition) {
+    try { handsfreeRecognition.stop(); } catch (error) { /* already stopped */ }
+    handsfreeRecognition = null;
+    setState("Готов");
+  }
+  /* The page that was told to switch must not tell the bridge back: that would echo. */
+  if (announce) post("/tv/continuous", { on: handsfree, deviceId: micSelect.value });
+}
+
+function startHandsFree() {
+  if (!Recognition) {
+    setState("Этот браузер не распознаёт речь. Откройте страницу в Chrome или Edge.");
+    setHandsFree(false);
+    return;
+  }
+  handsfreeRecognition = new Recognition();
+  handsfreeRecognition.lang = lang;
+  handsfreeRecognition.continuous = true;
+  handsfreeRecognition.interimResults = false;
+  handsfreeRecognition.maxAlternatives = 1;
+  handsfreeRecognition.onstart = () => setState("Без рук: слушаю");
+  handsfreeRecognition.onresult = (event) => {
+    for (let index = event.resultIndex; index < event.results.length; index += 1) {
+      if (event.results[index].isFinal) {
+        const text = event.results[index][0].transcript.trim();
+        if (text) { last.textContent = text; post("/tv/voice", { text }); }
+      }
+    }
+  };
+  handsfreeRecognition.onerror = (event) => {
+    if (event.error !== "no-speech") setState("Без рук: " + event.error);
+  };
+  handsfreeRecognition.onend = () => { if (handsfree) startHandsFree(); };
+  try { handsfreeRecognition.start(); } catch (error) { setState("Без рук: " + error.name); }
+}
+
+micSelect.addEventListener("change", () => watchLevel(micSelect.value));
+handsfreeButton.addEventListener("click", () => setHandsFree(!handsfree));
+refreshDevices();
+
 const events = new EventSource("/events");
 events.onopen = () => { document.body.classList.add("online"); setState("Готов"); };
 events.onerror = () => {
@@ -134,6 +270,8 @@ events.onmessage = (event) => {
     recognize((text) => post("/result", { id: message.id, text }));
   } else if (message.type === "ask") {
     speak(message.text, () => recognize((text) => post("/result", { id: message.id, text })));
+  } else if (message.type === "continuous") {
+    setHandsFree(!!message.on, false);
   }
 };
 
@@ -171,6 +309,10 @@ class Bridge:
         self._tv_lock = threading.Lock()
         self._tv_stream = None
         self._tv_remote: queue.Queue = queue.Queue()
+        # Microphones and hands-free mode: the page reports what it sees and hears.
+        self._devices: dict[str, dict[str, Any]] = {}
+        self._continuous = False
+        self._device_id = ""
 
     # ---------------------------------------------------------------- lifecycle
     def start(self) -> Bridge:
@@ -222,6 +364,8 @@ class Bridge:
             "clients": self.clients(),
             "pending": len(self._pending),
             "lang": self.lang,
+            "continuous": self._continuous,
+            "devices": self.devices(),
         }
 
     # ------------------------------------------------------------------- events
@@ -333,7 +477,38 @@ class Bridge:
         stream = self.stream()
         return {"stream": stream is not None,
                 "streamStatus": stream.status() if stream is not None else None,
-                "remoteKeys": len(self._tv_remote.queue)}
+                "remoteKeys": len(self._tv_remote.queue),
+                "continuous": self._continuous, "deviceId": self._device_id or None,
+                "devices": self.devices()}
+
+    # ---------------------------------------------------------------- microphone
+    def report_devices(self, devices: list[dict]) -> list[dict]:
+        """Remember what the page's microphones are, with the level it measured."""
+        for item in devices or []:
+            if not isinstance(item, dict):
+                continue
+            key = str(item.get("deviceId") or item.get("label") or "")
+            if not key:
+                continue
+            entry = self._devices.setdefault(key, {"deviceId": key, "label": key,
+                                                   "kind": "capture", "level": None})
+            if item.get("label"):
+                entry["label"] = str(item["label"])
+            if item.get("level") is not None:
+                entry["level"] = item["level"]
+        return self.devices()
+
+    def devices(self) -> list[dict]:
+        return [dict(value) for value in self._devices.values()]
+
+    def set_continuous(self, on: bool, device_id: str = "") -> dict[str, Any]:
+        """Switch hands-free listening on the page and tell every open page about it."""
+        self._continuous = bool(on)
+        self._device_id = str(device_id or "")
+        self._publish({"type": "continuous", "on": self._continuous,
+                       "deviceId": self._device_id or None})
+        return {"continuous": self._continuous, "deviceId": self._device_id or None,
+                "clients": self.clients()}
 
     def push_transcript(self, text: str) -> None:
         if text and text.strip():
@@ -437,6 +612,8 @@ class _Handler(BaseHTTPRequestHandler):
             self._stream()
         elif path == "/tv/state":
             self._json(200, self.server.bridge.tv_state())  # type: ignore[attr-defined]
+        elif path == "/devices":
+            self._json(200, {"devices": self.server.bridge.devices()})  # type: ignore[attr-defined]
         elif path == "/next":
             timeout = float(parse_qs(urlparse(self.path).query).get("timeout", ["1"])[0])
             self._json(200, {"text": self.server.bridge.next_transcript(timeout)})  # type: ignore[attr-defined]
@@ -472,6 +649,11 @@ class _Handler(BaseHTTPRequestHandler):
                 self._json(200, bridge.ask(payload.get("question", ""),
                                            float(payload.get("timeout_s", 60)),
                                            payload.get("id")))
+            elif path == "/devices":
+                self._json(200, {"devices": bridge.report_devices(payload.get("devices") or [])})
+            elif path == "/tv/continuous":
+                self._json(200, bridge.set_continuous(bool(payload.get("on")),
+                                                      str(payload.get("deviceId", ""))))
             elif path == "/tv/key":
                 self._json(200, bridge.remote_key(str(payload.get("key", ""))))
             elif path == "/tv/voice":

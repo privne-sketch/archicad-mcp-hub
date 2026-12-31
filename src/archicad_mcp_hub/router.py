@@ -127,6 +127,8 @@ TOOLS: dict[str, tuple[set[str], set[str] | None]] = {
     "archicad_tv_project": ({"create", "template", None}, {"layout", "project"}),
     "archicad_tv_status": ({"read", "help", None}, {"layout", "project"}),
     "archicad_tv_remote": ({"read", None}, {"layout", "project"}),
+    "archicad_voice_microphone": ({"read", "modify", "help", None}, None),
+    "archicad_voice_handsfree": ({"modify", None}, None),
     "archicad_drafting_layer": ({"create", "template", None}, {"layout"}),
     "archicad_collision_check": ({"read"}, {"layout"}),
     "archicad_skills_list": ({"read", "help", None}, None),
@@ -160,6 +162,12 @@ TOOL_HINTS = {
                                     "площадь отделки", "поверхностей стен", "квадратуру"),
     "archicad_finish_schedule": ("ведомость отделки", "отделк", "спецификац отделоч",
                                  "материал", "finish schedule"),
+    "archicad_voice_microphone": ("микрофон", "microphone", "dji", "mic mini", "аудиовход",
+                                  "устройство запис", "внешний микрофон", "беспроводной микрофон",
+                                  "уровень микрофона", "какой микрофон", "не слышит"),
+    "archicad_voice_handsfree": ("без рук", "безрукав", "без-рук", "hands-free", "handsfree",
+                                 "hands free", "слушай постоянно", "слушай комнату",
+                                 "непрерывно слуша", "говори в микрофон", "включи микрофон"),
     "archicad_collision_check": ("коллизи", "наложени", "пересечени", "проверь чертёж",
                                  "проверь оформление", "не должны накладываться"),
 }
@@ -389,6 +397,12 @@ def route(text: str, *, catalog_search=None, scripts_find=None, menu_search=None
                 coverage = max(coverage, 1.0)
             else:
                 coverage = 0.0
+        if name.startswith("archicad_voice_"):
+            # The microphone is named in the request, not parsed out of it: «включи без рук».
+            coverage = 1.0 if any(word in lower for word in TOOL_HINTS[name]) else 0.0
+            if name == "archicad_voice_microphone" and any(
+                    word in lower for word in TOOL_HINTS["archicad_voice_handsfree"]):
+                coverage = 0.4  # «включи микрофон без рук» is the switch, not the device list
         if name == "archicad_gost_sheet" and "plan" in task.objects:
             coverage *= 0.6  # a named drawing needs its content drafted, not just the frame
         if name == "archicad_drafting_layer" and not (

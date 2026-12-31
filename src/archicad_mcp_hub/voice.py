@@ -165,6 +165,22 @@ def ask(question: str, timeout_s: float = DEFAULT_ASK_SECONDS) -> dict[str, Any]
 # --------------------------------------------------------------------------- #
 # Desktop helpers: clipboard and typing, both optional
 # --------------------------------------------------------------------------- #
+def devices() -> list[dict[str, Any]]:
+    """Microphones the browser page reports, with the level it measured for each."""
+    url = f"{_active_url or base_url()}/devices"
+    try:
+        with urllib.request.urlopen(url, timeout=5) as response:
+            data = json.loads(response.read().decode("utf-8"))
+    except Exception:
+        return []
+    return list(data.get("devices") or []) if isinstance(data, dict) else []
+
+
+def continuous(on: bool, device_id: str = "") -> dict[str, Any]:
+    """Switch hands-free listening in every open page: each phrase becomes a task."""
+    return _post("/tv/continuous", {"on": bool(on), "deviceId": device_id}, 10)
+
+
 def copy_text(text: str) -> bool:
     """Put ``text`` on the clipboard. Returns False when no clipboard tool exists."""
     commands: list[list[str]] = []
@@ -256,6 +272,11 @@ def run_console(copy: bool = True, type_into_window: bool = False,
     except KeyboardInterrupt:
         print("\nГолосовой мост остановлен.")
     return 0
+
+
+def next_transcript(timeout_s: float = 1.0) -> str | None:
+    """Wait for the next phrase the page recognised and return it, or None."""
+    return _next_transcript(_active_url or ensure_bridge(), float(timeout_s))
 
 
 def _next_transcript(url: str, timeout: float) -> str | None:

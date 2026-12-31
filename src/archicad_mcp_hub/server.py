@@ -46,6 +46,7 @@ from . import __version__
 from . import desktop as desktop_module
 from . import drafting as drafting_module
 from . import gost as gost_module
+from . import microphone as microphone_module
 from . import plan as plan_module
 from . import router as router_module
 from . import schedules as schedules_module
@@ -57,6 +58,7 @@ from .archicad import Archicad, ArchicadError, discover
 from .catalog import Catalog, default_catalog
 from .desktop import DesktopError
 from .journal import Journal
+from .microphone import MicrophoneError
 from .plan import PlanError
 from .policy import Policy, PolicyBlocked
 from .scripts import ScriptError
@@ -107,6 +109,14 @@ Voice (browser bridge, on by default):
   speak and returns the transcript; archicad_voice_ask speaks a question and returns the
   spoken answer. Use them when typing is inconvenient or a decision is needed.
 - Voice tools only move text and audio between the user and you; they never touch the project.
+- A wireless microphone whose receiver is plugged into the computer (DJI Mic Mini and the like)
+  lets the user speak from the couch: archicad_voice_microphone lists the recording devices of
+  the system, matches the one named and opens the sound settings, and the bridge page's level
+  meter shows which device actually hears the room. Speech recognition in the browser listens to
+  the system's default recording device and cannot be pointed at a device, so never claim a
+  microphone was switched: say which one is expected and ask for the level.
+- archicad_voice_handsfree(action="start") keeps the page listening: every phrase becomes a
+  task. Stop it with action="stop" when the user no longer wants hands-free listening.
 
 Rules:
 - For a full project or a documentation set, follow a skill instead of improvising: read it
@@ -141,7 +151,7 @@ def tool(fn):
         try:
             return fn(*args, **kwargs)
         except (ArchicadError, PolicyBlocked, DesktopError, PlanError, ScriptError,
-                SkillError, TVError, VoiceError) as exc:
+                MicrophoneError, SkillError, TVError, VoiceError) as exc:
             message = exc.message if isinstance(exc, ArchicadError) else str(exc)
             raise ToolError(message) from exc
 
@@ -1858,6 +1868,110 @@ if __name__ == "__main__":
 
 
 # --------------------------------------------------------------------------- #
+# Microphones: an external mic on the computer, and hands-free listening
+# --------------------------------------------------------------------------- #
+@tool
+def archicad_voice_microphone(device: str = "", open_settings: bool = False) -> dict:
+    """Choose the microphone the computer listens with: a wireless receiver, a USB mic.
+
+    Lists the audio endpoints the operating system reports (Windows ``Get-PnpDevice``, Linux
+    ``arecord -l``) plus the devices the browser page measured, picks the one that was named,
+    and opens the system's sound settings where the default recording device is chosen.
+
+    Speech is recognised in the browser, and the browser listens to the system's default input:
+    ``webkitSpeechRecognition`` cannot be pointed at a device. So «use the DJI» means the DJI
+    receiver is the default recording device — the level meter on the bridge page shows which
+    microphone actually hears the room, which is the honest proof.
+
+    Args:
+        device: Name or part of it, e.g. "DJI", "Mic Mini", "USB Audio"; empty lists and picks
+            the first capture device.
+        open_settings: Open the sound settings (Windows: «Звук → Ввод»).
+
+    Returns:
+        The devices found, the chosen one, how it was matched, the page-reported devices with
+        their levels, and what to do next.
+    """
+    found = microphone_module.list_devices()
+    matched: dict = {}
+    error = None
+    if device or found["capture"]:
+        try:
+            matched = microphone_module.match_device(found["devices"], device)
+        except MicrophoneError as exc:
+            error = str(exc)
+    settings = microphone_module.open_sound_settings() if open_settings else None
+    chosen = (matched or {}).get("device") or {}
+    note = microphone_module.listening_note(chosen.get("name", ""))
+    if error:
+        note = error
+    return _shrink({
+        "devices": found["devices"],
+        "capture": found["capture"],
+        "source": found["source"],
+        "chosen": chosen or None,
+        "matchedBy": (matched or {}).get("how"),
+        "pageDevices": voice_module.devices(),
+        "settings": settings,
+        "note": note,
+        "hint": ("Распознавание слушает устройство записи по умолчанию. Включите безрукавный "
+                 "режим командой archicad_voice_handsfree(action='start'), чтобы каждая фраза "
+                 "становилась задачей."),
+    })
+
+
+@tool
+def archicad_voice_handsfree(action: str = "start", device: str = "", timeout_s: float = 30.0) -> dict:
+    """Hands-free listening: every phrase spoken in the room becomes a task.
+
+    With a wireless microphone on the computer there is nothing to press. The page keeps a
+    continuous recognition session open and posts every finished phrase; ``archicad_voice_task``
+    picks the phrase up and returns the plan. Use ``action="stop"`` to go back to push-to-talk.
+
+    Args:
+        action: start, stop or status.
+        device: Microphone to check before starting: it must be the system's default recording
+            device (see ``archicad_voice_microphone``); empty skips the check.
+        timeout_s: Seconds to wait for the first phrase when starting (0 to not wait).
+
+    Returns:
+        The hands-free state, the microphone that was checked, the first phrase if one arrived,
+        and the instruction to stop.
+    """
+    action = str(action).strip().lower()
+    if action not in ("start", "stop", "status"):
+        raise ArchicadError(f"Unknown action '{action}'. Choose from: start, stop, status.")
+    if action == "status":  # a question must not start anything
+        state = voice_module.status()
+        return _shrink({"action": "status", "bridge": state.get("bridge"),
+                        "continuous": bool(state.get("continuous")),
+                        "devices": state.get("devices") or [], "microphone": None,
+                        "note": ("Безрукавный режим " + ("включён." if state.get("continuous")
+                                                         else "выключен: страница слушает по нажатию."))})
+    url = voice_module.ensure_bridge()
+    checked: dict = {}
+    if device:
+        found = microphone_module.list_devices()
+        try:
+            checked = microphone_module.match_device(found["devices"], device)
+        except MicrophoneError as exc:
+            raise ArchicadError(str(exc)) from exc
+    on = action == "start"
+    switched = voice_module.continuous(on, (checked.get("device") or {}).get("id", ""))
+    answer: dict[str, Any] = {"action": action, "bridge": url, **switched,
+                              "microphone": checked.get("device")}
+    if on:
+        answer["note"] = ("Говорите в микрофон: каждая фраза уходит агенту как задача. "
+                          "Остановить: archicad_voice_handsfree(action='stop').")
+        if timeout_s > 0:
+            heard = voice_module.next_transcript(float(timeout_s))
+            answer["firstPhrase"] = heard
+    else:
+        answer["note"] = "Безрукавный режим выключен: страница снова слушает по нажатию."
+    return _shrink(answer)
+
+
+# --------------------------------------------------------------------------- #
 # TV: the picture on the room's screen and the remote in the hand
 # --------------------------------------------------------------------------- #
 def _arp_table() -> str:
@@ -1920,6 +2034,14 @@ def archicad_tv_status(mac: str = "") -> dict:
         "bridge": {**bridge_status, "tvUrls": urls},
         "stream": (bridge.stream().status() if bridge is not None and bridge.stream() else None),
         "remoteKeys": tv_module.remote_keys(),
+        "microphone": {
+            "continuous": bool(bridge_status.get("continuous")),
+            "devices": bridge_status.get("devices") or [],
+            "hint": ("Голос идёт в компьютер, а не в телевизор: приёмник беспроводного микрофона "
+                     "воткнут в ПК, и страница слушает микрофон компьютера. "
+                     "archicad_voice_microphone — выбрать и проверить, archicad_voice_handsfree — "
+                     "слушать без нажатий."),
+        },
         "hint": ("Откройте на телевизоре " + (urls[0] if urls else "http://<ip-компьютера>:8766/tv")
                  + " в браузере телевизора — это поток Archicad и управление пультом."),
     })

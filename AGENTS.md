@@ -12,7 +12,7 @@ An MCP server for Archicad. It bundles a generated catalogue of every Archicad c
 
 ```bash
 pip install -e ".[dev,plan]"
-python -m pytest -q                     # 298 tests, uses tests/fake_archicad.py
+python -m pytest -q                     # 338 tests, uses tests/fake_archicad.py
 python -m archicad_mcp_hub doctor       # environment check
 python scripts/build_catalog.py         # regenerate the catalogue from Tapir
 python scripts/build_bundle.py          # release/*.mcpb
@@ -65,6 +65,13 @@ python scripts/build_bundle.py          # release/*.mcpb
   `voice.py` talks to `voicebridge.py`, which relays events to an open browser page over SSE.
   `status()` must not start a bridge; `listen/speak/ask` may, and must raise `VoiceError`
   carrying the page URL when no page is connected. Keep spoken questions short.
+- **The microphone is chosen in the OS, never claimed by a tool.** `archicad_voice_microphone`
+  reads the audio endpoints the system reports (`Get-PnpDevice`, `arecord -l`), matches the one
+  that was named and opens the sound settings; it cannot make a device the default, because
+  `webkitSpeechRecognition` listens to the system's default input and takes no device id. So the
+  page's level meter is the proof, and the note must say which device is expected to hear the room.
+  `archicad_voice_handsfree(status)` must not start a bridge; `start/stop` switch the page and
+  publish a `continuous` event, and the page that received the event must not post it back.
 - **GOST geometry is public-standard, not plugin-derived.** `gost.py` implements ГОСТ 2.301,
   2.104 and 21.101 from the open standards; the inner graphs of form 3 are a template, so
   never call a sheet normative. `archicad_gost_check_layout` only reports formats and margins.
