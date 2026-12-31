@@ -115,12 +115,14 @@ TOOLS: dict[str, tuple[set[str], set[str] | None]] = {
     "archicad_plan_read": ({"read"}, {"plan", "zone", "wall"}),
     "archicad_explication": ({"schedule", "read"}, {"zone"}),
     "archicad_tep": ({"schedule", "read"}, None),
-    "archicad_gost_sheet": ({"template", "publish"}, {"layout"}),
+    "archicad_gost_sheet": ({"template", "publish", "create"}, {"layout"}),
     "archicad_gost_template": ({"template"}, None),
     "archicad_gost_check_layout": ({"read"}, {"layout"}),
     "archicad_room_elevations": ({"elevation"}, {"wall", "zone", "elevation"}),
     # None in the action set: a question about a documentation set often has no verb
     # («а что должно быть в дизайн-проекте?»), and the skills are the answer to it.
+    "archicad_drafting_layer": ({"create", "template", None}, {"layout"}),
+    "archicad_collision_check": ({"read"}, {"layout"}),
     "archicad_skills_list": ({"read", "help", None}, None),
     "archicad_skill_read": ({"read", None}, None),
     "archicad_skill_audit": ({"read"}, None),
@@ -140,6 +142,10 @@ TOOL_HINTS = {
                              "документац", "записк", "рабочие чертежи", "должен состоять"),
     "archicad_skill_read": ("скил", "skill", "прочитай навык", "расскажи про "),
     "archicad_skill_audit": ("аудит", "проверь комплект", "чего не хватает", "полнота", "полнот"),
+    "archicad_drafting_layer": ("оформи чертёж", "оформи лист", "на отдельном листе", "оформлени",
+                                "свой слой", "слой для листа", "штриховк", "маркировк"),
+    "archicad_collision_check": ("коллизи", "наложени", "пересечени", "проверь чертёж",
+                                 "проверь оформление", "не должны накладываться"),
 }
 
 OBJECT_WORDS = {  # canonical object -> words of a CamelCase command name
@@ -360,6 +366,12 @@ def route(text: str, *, catalog_search=None, scripts_find=None, menu_search=None
             coverage = 1.0 if any(obj in objects for obj in task.objects) else 0.0
         if name == "archicad_export_ifc" and "ifc" not in lower:
             coverage = 0.0
+        if name == "archicad_gost_sheet" and "plan" in task.objects:
+            coverage *= 0.6  # a named drawing needs its content drafted, not just the frame
+        if name == "archicad_drafting_layer" and not (
+                "layout" in task.objects
+                or any(word in lower for word in TOOL_HINTS[name])):
+            coverage = 0.0  # drafting a sheet needs a sheet in the request
         if name.startswith("archicad_skill") and not (
                 {"layout", "project"} & set(task.objects)
                 or any(word in lower for word in TOOL_HINTS[name])):

@@ -80,6 +80,44 @@ ZONE_QUANTITIES = [
     {"area": 7.7, "netArea": 7.7, "calculatedArea": 7.7, "perimeter": 11.8, "volume": 21.6},
 ]
 
+LAYERS = [
+    {"attributeId": {"guid": "50000000-0000-4000-8000-000000000001"}, "index": 1, "name": "Стены",
+     "isHidden": False, "isLocked": False},
+    {"attributeId": {"guid": "50000000-0000-4000-8000-000000000002"}, "index": 2, "name": "Перекрытия",
+     "isHidden": False, "isLocked": False},
+    {"attributeId": {"guid": "50000000-0000-4000-8000-000000000003"}, "index": 3,
+     "name": "Чертёж · План полов", "isHidden": True, "isLocked": False},
+    {"attributeId": {"guid": "50000000-0000-4000-8000-000000000004"}, "index": 4,
+     "name": "Чертёж · План мебели", "isHidden": False, "isLocked": False},
+]
+
+# Annotations of two sheets: the floor-coverings sheet (layer 3) has three overlapping
+# items, the furniture sheet (layer 4) has one that must stay out of the first drawing.
+ANNOTATIONS = [
+    {"elementId": {"guid": "60000000-0000-4000-8000-000000000001"}, "type": "Label", "id": "L-1",
+     "layerIndex": 3, "text": "Кухня", "bbox": [1.0, 1.0, 2.0, 1.4]},
+    {"elementId": {"guid": "60000000-0000-4000-8000-000000000002"}, "type": "Text", "id": "T-1",
+     "layerIndex": 3, "text": "12,1 м²", "bbox": [1.2, 1.05, 2.2, 1.45]},
+    {"elementId": {"guid": "60000000-0000-4000-8000-000000000003"}, "type": "Dimension", "id": "D-1",
+     "layerIndex": 3, "text": "2400", "bbox": [0.0, 0.8, 3.0, 1.0]},
+    {"elementId": {"guid": "60000000-0000-4000-8000-000000000004"}, "type": "Dimension", "id": "D-2",
+     "layerIndex": 3, "text": "1200", "bbox": [0.0, 0.85, 3.0, 1.05]},
+    {"elementId": {"guid": "60000000-0000-4000-8000-000000000005"}, "type": "Hatch", "id": "H-1",
+     "layerIndex": 3, "text": "", "bbox": [0.0, 0.0, 10.0, 10.0]},
+    {"elementId": {"guid": "60000000-0000-4000-8000-000000000006"}, "type": "Label", "id": "L-9",
+     "layerIndex": 4, "text": "Диван", "bbox": [1.0, 1.0, 2.0, 1.4]},
+]
+
+
+LAYERS_INITIAL = json.loads(json.dumps(LAYERS))  # restored by every FakeArchicad.start()
+
+
+def _annotation_details() -> list[dict]:
+    return [{"elementId": item["elementId"], "type": item["type"], "id": item["id"],
+             "layerIndex": item["layerIndex"], "details": {"textContent": item["text"]}}
+            for item in ANNOTATIONS]
+
+
 PROJECT_INFO_FIELDS = [
     {"projectInfoId": "tep_total", "projectInfoName": "ТЭП.Общая площадь помещений, м²", "projectInfoValue": ""},
     {"projectInfoId": "tep_res", "projectInfoName": "ТЭП.Площадь жилых помещений, м²", "projectInfoValue": ""},
@@ -130,8 +168,11 @@ def dispatch(payload: dict) -> dict:
             return {"succeeded": True, "result": {"firstStory": 0, "lastStory": 2, "actStory": 0,
                                                   "stories": STORIES}}
         if name == "GetDetailsOfElements":
+            asked = {item.get("elementId", {}).get("guid") for item in params.get("elements") or []}
             if "details" in (params.get("fields") or []):
-                return {"succeeded": True, "result": {"detailsOfElements": ZONE_DETAILS}}
+                rows = [row for row in ZONE_DETAILS + _annotation_details()
+                        if row["elementId"]["guid"] in asked] if asked else ZONE_DETAILS
+                return {"succeeded": True, "result": {"detailsOfElements": rows}}
             # Both shapes, as old tests read the legacy one and the tools accept either.
             return {"succeeded": True, "result": {
                 "elements": DETAILS,
@@ -174,6 +215,35 @@ def dispatch(payload: dict) -> dict:
             return {"succeeded": True, "result": {"attributeIds": [
                 {"attributeId": {"guid": f"20000000-0000-4000-8000-{index + 1:012d}"}}
                 for index, _ in enumerate(params.get("zoneCategoryDataArray") or [])]}}
+        if name == "GetLayers":
+            return {"succeeded": True, "result": {"layers": [
+                {"attributeId": layer["attributeId"], "index": layer["index"], "name": layer["name"],
+                 "isHidden": layer["isHidden"], "isLocked": layer["isLocked"]} for layer in LAYERS]}}
+        if name == "CreateLayers":
+            created = []
+            for item in params.get("layerDataArray") or []:
+                guid = f"50000000-0000-4000-8000-{len(LAYERS) + 100:012d}"
+                LAYERS.append({"attributeId": {"guid": guid}, "index": len(LAYERS) + 1,
+                               "name": (item or {}).get("name", ""),
+                               "isHidden": bool((item or {}).get("isHidden", False)),
+                               "isLocked": False})
+                created.append({"attributeId": {"guid": guid}})
+            return {"succeeded": True, "result": {"attributeIds": created}}
+        if name == "ModifyLayers":
+            wanted = {(item or {}).get("attributeId", {}).get("guid") for item in params.get("layers") or []}
+            for layer in LAYERS:
+                if layer["attributeId"]["guid"] in wanted:
+                    for item in params.get("layers") or []:
+                        if (item or {}).get("attributeId", {}).get("guid") == layer["attributeId"]["guid"]:
+                            layer["isHidden"] = bool((item or {}).get("isHidden", layer["isHidden"]))
+            return {"succeeded": True, "result": {"executionResults": []}}
+        if name == "Get2DBoundingBoxes":
+            asked = {item.get("elementId", {}).get("guid") for item in params.get("elements") or []}
+            return {"succeeded": True, "result": {"boundingBoxes2D": [
+                {"elementId": item["elementId"],
+                 "bbox2D": {"xMin": item["bbox"][0], "yMin": item["bbox"][1],
+                            "xMax": item["bbox"][2], "yMax": item["bbox"][3]}}
+                for item in ANNOTATIONS if item["elementId"]["guid"] in asked]}}
         if name == "GetProjectInfoFields":
             return {"succeeded": True, "result": {"fields": PROJECT_INFO_FIELDS}}
         if name == "CreateProjectInfoFields":
@@ -184,6 +254,10 @@ def dispatch(payload: dict) -> dict:
             return {"succeeded": True, "result": {}}
         if name == "GetElementsByType" and params.get("elementType") == "Zone":
             return {"succeeded": True, "result": {"elements": ZONES}}
+        if name == "GetElementsByType":
+            wanted = params.get("elementType")
+            return {"succeeded": True, "result": {"elements": [
+                {"elementId": item["elementId"]} for item in ANNOTATIONS if item["type"] == wanted]}}
         if name == "CreateInteriorElevations":
             return {"succeeded": True, "result": {"elements": [
                 {"elementId": {"guid": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"}},
@@ -213,6 +287,7 @@ class FakeArchicad:
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
 
     def start(self):
+        LAYERS[:] = json.loads(json.dumps(LAYERS_INITIAL))  # tests must not see each other's layers
         CALLS.clear()
         self.thread.start()
         return self

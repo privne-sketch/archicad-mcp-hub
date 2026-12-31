@@ -44,6 +44,7 @@ except ImportError:  # mcp 2.x renamed FastMCP to MCPServer, API is compatible
 
 from . import __version__
 from . import desktop as desktop_module
+from . import drafting as drafting_module
 from . import gost as gost_module
 from . import plan as plan_module
 from . import router as router_module
@@ -764,10 +765,42 @@ def archicad_export_ifc(path: str, translator: str = "", file_type: str = "ifc",
 
 @tool
 def archicad_publish(publisher_set_name: str, port: int = 0, confirm: bool = False,
-                     dry_run: bool = False) -> dict:
-    """Run a Publisher set (PDF, DWG, IFC...). The set must exist in the project."""
-    return _shrink(_run_tapir("PublishPublisherSet", {"publisherSetName": publisher_set_name},
-                              port=port, confirm=confirm, dry_run=dry_run))
+                     dry_run: bool = False, check_collisions: bool = True,
+                     force: bool = False) -> dict:
+    """Run a Publisher set (PDF, DWG, IFC...). The set must exist in the project.
+
+    Publishing is the moment a sheet leaves the project, so the mandatory collision check
+    runs first: labels, comments, dimensions and area texts must not overlap (dimension and
+    leader lines may cross). If the check fails and ``force`` is false, nothing is published
+    and the answer says what to move where.
+
+    Args:
+        publisher_set_name: Name of an existing Publisher set.
+        port: Archicad instance, 0 for the one that is running.
+        confirm: Required, publishing writes files.
+        dry_run: Report what would be published without publishing.
+        check_collisions: Run the collision check first; on by default.
+        force: Publish even when annotations collide; the check is still reported.
+
+    Returns:
+        The publisher set result, plus ``collisions`` when the check ran.
+    """
+    report = None
+    if check_collisions:
+        report = drafting_module.collisions(
+            drafting_module.collect_annotations(_client(port))["items"])
+        if not report["ok"] and not force:
+            first = report["collisions"][0]
+            raise ArchicadError(
+                f"{report['collisionCount']} наложение(й) оформления: {first['a']} и {first['b']}. "
+                f"{first['suggestion']}. Публикация отменена; вызовите archicad_collision_check "
+                "или повторите с force=true.")
+    result = _run_tapir("PublishPublisherSet", {"publisherSetName": publisher_set_name},
+                        port=port, confirm=confirm, dry_run=dry_run)
+    if report is not None:
+        result["collisions"] = {key: report[key] for key in
+                                ("ok", "collisionCount", "collisions", "allowedCrossingCount")}
+    return _shrink(result)
 
 
 @tool
@@ -1528,6 +1561,93 @@ def archicad_voice_ask(question: str, timeout_s: float = 60.0) -> dict:
         question, answer (the transcript), and timedOut=true when nobody answered.
     """
     return _shrink(voice_module.ask(question, timeout_s))
+
+
+# --------------------------------------------------------------------------- #
+# Drafting: one layer per sheet, and annotations that do not overlap
+# --------------------------------------------------------------------------- #
+@tool
+def archicad_drafting_layer(sheet: str, port: int = 0, confirm: bool = False,
+                            dry_run: bool = False) -> dict:
+    """Prepare the drawing of one sheet: its own layer, other sheets' layers hidden.
+
+    Labels, hatches, zones, dimensions and area texts of a sheet belong to that sheet only.
+    The tool creates the layer ``Чертёж · <sheet>`` (or finds it), shows it, and hides the
+    layers of the other sheets, so their annotations do not bleed into this drawing. Then it
+    runs the mandatory collision check on the sheet's annotations and reports what overlaps.
+
+    Args:
+        sheet: Sheet title, e.g. "План напольных покрытий"; becomes the layer name.
+        port: Archicad instance, 0 for the one that is running.
+        confirm: Required, creating or showing a layer changes the project.
+        dry_run: Return the planned commands without touching Archicad.
+
+    Returns:
+        layer name, whether it was created, which layers were hidden, the sheet layers of the
+        project, and the collision check of this sheet's annotations.
+    """
+    client = _client(port)
+    report = drafting_module.ensure_sheet_layer(
+        client, sheet, dry_run=dry_run,
+        run=lambda command, params: _run_tapir(command, params, port=port, confirm=confirm))
+    if not dry_run:
+        items = drafting_module.collect_annotations(client, layer=report["layer"])["items"]
+        check = drafting_module.collisions(items)
+        report["collisions"] = {key: check[key] for key in
+                                ("ok", "checked", "collisionCount", "collisions",
+                                 "allowedCrossingCount", "note")}
+        if not check["ok"]:
+            report["note"] = (f"Слой готов, но наложений оформления: {check['collisionCount']}. "
+                              "Разберите их до публикации: " + check["collisions"][0]["suggestion"])
+    return _shrink(report)
+
+
+@tool
+def archicad_collision_check(sheet: str = "", port: int = 0, tolerance_mm: float = 2.0,
+                             limit: int = 50) -> dict:
+    """Check that labels, comments, dimensions and area texts do not overlap.
+
+    Labels, texts, zone stamps and area texts must not lie on top of each other. Dimension and
+    leader lines may cross, so those pairs are reported as allowed crossings instead of errors.
+    Hatching may lie under a label and rooms adjoin each other, so both are counted as ignored.
+    The check also lists annotations drawn outside the sheet's own layer: every sheet keeps its
+    annotations on ``Чертёж · <sheet>``, and other sheets switch that layer off.
+
+    Args:
+        sheet: Check only this sheet's layer (its name is ``Чертёж · <sheet>``); empty checks all.
+        port: Archicad instance, 0 for the one that is running.
+        tolerance_mm: Overlaps smaller than this many millimetres do not count.
+        limit: Maximum number of pairs in the answer.
+
+    Returns:
+        ok, collisions with a move suggestion, allowedCrossings, stray annotations and the
+        number of checked items.
+    """
+    client = _client(port)
+    layer = drafting_module.sheet_layer_name(sheet) if sheet else ""
+    collected = drafting_module.collect_annotations(client, layer=layer)
+    items = collected["items"]
+    check = drafting_module.collisions(items, tolerance=max(0.0, float(tolerance_mm)) / 1000.0,
+                                       limit=max(1, min(int(limit), 200)))
+    stray = drafting_module.stray_annotations(items, layer) if layer else []
+    note = check["note"]
+    if stray:
+        note = ("Элементы оформления не на слое листа: " + ", ".join(
+            sorted({item["layer"] or "без слоя" for item in stray}))
+            + ". Перенесите их на " + layer)
+    return _shrink({
+        **check,
+        "sheet": sheet or None,
+        "layer": layer or None,
+        "stray": [{"type": item["type"], "id": item["id"] or item["elementId"],
+                   "layer": item["layer"], "text": item["text"]} for item in stray[:limit]],
+        "strayCount": len(stray),
+        "layers": collected["layers"],
+        "hiddenLayers": collected["hiddenLayers"],
+        "counts": collected["counts"],
+        "missingBoxes": collected["missing"][:limit],
+        "note": note,
+    })
 
 
 # --------------------------------------------------------------------------- #

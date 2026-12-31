@@ -267,6 +267,14 @@
     {
       "name": "archicad_skill_audit",
       "description": "Check the open project against a skill's checklist of sheets: present, missing, what belongs on them."
+    },
+    {
+      "name": "archicad_drafting_layer",
+      "description": "Prepare one sheet's drawing: its own layer, other sheets' layers hidden, collisions checked."
+    },
+    {
+      "name": "archicad_collision_check",
+      "description": "Check that labels, comments, dimensions and area texts do not overlap; leader lines may cross."
     }
   ],
   "compatibility": {

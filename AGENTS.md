@@ -12,7 +12,7 @@ An MCP server for Archicad. It bundles a generated catalogue of every Archicad c
 
 ```bash
 pip install -e ".[dev,plan]"
-python -m pytest -q                     # 240 tests, uses tests/fake_archicad.py
+python -m pytest -q                     # 264 tests, uses tests/fake_archicad.py
 python -m archicad_mcp_hub doctor       # environment check
 python scripts/build_catalog.py         # regenerate the catalogue from Tapir
 python scripts/build_bundle.py          # release/*.mcpb
@@ -50,6 +50,13 @@ python scripts/build_bundle.py          # release/*.mcpb
   skill covers the case, say so instead of guessing. New skills are folders under
   `src/archicad_mcp_hub/skills/` with a `SKILL.md` frontmatter (`name`, `description`); do not
   hard-code a skill list in `server.py`.
+- **One layer per sheet, and no overlapping annotations.** Drafting a sheet starts with
+  `archicad_drafting_layer(sheet=...)`: labels, hatches, zones, dimensions and area texts of that
+  sheet live on `Чертёж · <sheet>`, and the layers of the other sheets are hidden. Before publishing
+  run `archicad_collision_check`: texts, labels, areas and dimensions must not overlap, while
+  dimension and leader lines may cross. `archicad_publish` refuses to publish a sheet with
+  collisions unless `force=true` - keep that default, and do not work around it by moving the
+  check into a skill's prose.
 - **Route before acting.** For a natural-language task call `archicad_route` first and follow its plan;
   run tool/command steps with `archicad_run_plan`. Use desktop tools only when the router returns
   `desktop` or the API path has failed, and say so. Never invent missing arguments: the plan's
