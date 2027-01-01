@@ -12,10 +12,11 @@ An MCP server for Archicad. It bundles a generated catalogue of every Archicad c
 
 ```bash
 pip install -e ".[dev,plan]"
-python -m pytest -q                     # 380 tests, uses tests/fake_archicad.py
+python -m pytest -q                     # 396 tests, uses tests/fake_archicad.py
 python -m archicad_mcp_hub doctor       # environment check
 python scripts/build_catalog.py         # regenerate the catalogue from Tapir
 python scripts/build_bundle.py          # release/*.mcpb
+bash mobile/build.sh                     # release/archicad-hub-1.0-debug.apk (SDK + kotlinc)
 ```
 
 ## Rules
@@ -99,6 +100,15 @@ python scripts/build_bundle.py          # release/*.mcpb
 - **Schedules read, ТЭП writes only what exists.** `archicad_explication` and `archicad_tep` read zones
   through public Tapir commands; `archicad_tep` with write=true fills only Project Info fields that already
   exist and lists the missing ones. `archicad_gost_template` never overwrites zone categories.
+- **The phone is a microphone with a screen, not a second brain.** `mobile.py` serves one page
+  (`PAGE` at `/mobile`) that runs in the Android app's WebView and in any phone browser; the app
+  adds only `NativeSpeech` and `NativeTts` over the platform's own recognizer and synthesizer.
+  Do not build native screens and do not add an Android dependency: the page is the client, and
+  a change to it reaches both the app and the browser at once. The phone sends **text** to
+  `/mobile/voice`, gets a router plan plus one spoken sentence back, and executes it only through
+  `/mobile/run` with the server's policy - never add a phone endpoint that writes to Archicad
+  without `confirm`, and never store the computer's address in the repository (it is typed once
+  on the phone, and `archicad_tv_status` reports the URL).
 - **Document safety changes** in `docs/SECURITY.md` and in the tool docstring: the model reads
   the docstrings, and they are the only place it learns the rules.
 

@@ -614,6 +614,18 @@ class _Handler(BaseHTTPRequestHandler):
             self._json(200, self.server.bridge.tv_state())  # type: ignore[attr-defined]
         elif path == "/devices":
             self._json(200, {"devices": self.server.bridge.devices()})  # type: ignore[attr-defined]
+        elif path == "/mobile":
+            from . import mobile as mobile_module
+
+            self._page(mobile_module.PAGE.encode("utf-8"))
+        elif path == "/mobile/state":
+            from . import mobile as mobile_module
+
+            self._json(200, mobile_module.state(self.server.bridge))  # type: ignore[attr-defined]
+        elif path == "/mobile/discovery":
+            from . import mobile as mobile_module
+
+            self._json(200, mobile_module.discovery())
         elif path == "/next":
             timeout = float(parse_qs(urlparse(self.path).query).get("timeout", ["1"])[0])
             self._json(200, {"text": self.server.bridge.next_transcript(timeout)})  # type: ignore[attr-defined]
@@ -651,6 +663,27 @@ class _Handler(BaseHTTPRequestHandler):
                                            payload.get("id")))
             elif path == "/devices":
                 self._json(200, {"devices": bridge.report_devices(payload.get("devices") or [])})
+            elif path == "/mobile/voice":
+                from . import mobile as mobile_module
+
+                try:
+                    self._json(200, mobile_module.voice(str(payload.get("text", ""))))
+                except mobile_module.MobileError as exc:
+                    self._json(400, {"ok": False, "error": str(exc)})
+            elif path == "/mobile/run":
+                from . import mobile as mobile_module
+
+                try:
+                    self._json(200, mobile_module.run(payload))
+                except mobile_module.MobileError as exc:
+                    self._json(400, {"ok": False, "error": str(exc)})
+            elif path == "/mobile/tv":
+                from . import mobile as mobile_module
+
+                try:
+                    self._json(200, mobile_module.tv_action(bridge, str(payload.get("action", ""))))
+                except mobile_module.MobileError as exc:
+                    self._json(400, {"ok": False, "error": str(exc)})
             elif path == "/tv/continuous":
                 self._json(200, bridge.set_continuous(bool(payload.get("on")),
                                                       str(payload.get("deviceId", ""))))

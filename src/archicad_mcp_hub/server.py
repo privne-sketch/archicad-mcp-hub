@@ -2197,6 +2197,7 @@ def archicad_tv_status(mac: str = "") -> dict:
     found = tv_module.find_tv(_arp_table(), wanted)
     port = int(os.environ.get("ARCHICAD_MCP_VOICE_PORT", "8766"))
     urls = [tv_module.tv_url(address, port) for address in addresses]
+    mobile = [tv_module.mobile_url(address, port) for address in addresses]
     return _shrink({
         "lanAddresses": addresses,
         "tv": found["tv"],
@@ -2204,6 +2205,13 @@ def archicad_tv_status(mac: str = "") -> dict:
         "mac": wanted or None,
         "note": found["note"],
         "bridge": {**bridge_status, "tvUrls": urls},
+        "mobile": {
+            "urls": mobile,
+            "app": "mobile/android (APK: release/archicad-hub-1.0-debug.apk)",
+            "hint": ("Телефон в той же сети — это микрофон с экраном: приложение Android или "
+                     "любой браузер открывает /mobile, слушает голос и показывает план. "
+                     "Настройка — один раз, по IP компьютера."),
+        },
         "stream": (bridge.stream().status() if bridge is not None and bridge.stream() else None),
         "remoteKeys": tv_module.remote_keys(),
         "microphone": {
@@ -2215,7 +2223,9 @@ def archicad_tv_status(mac: str = "") -> dict:
                      "слушать без нажатий."),
         },
         "hint": ("Откройте на телевизоре " + (urls[0] if urls else "http://<ip-компьютера>:8766/tv")
-                 + " в браузере телевизора — это поток Archicad и управление пультом."),
+                 + " в браузере телевизора — это поток Archicad и управление пультом; "
+                 "телефон открывает " + (mobile[0] if mobile else "http://<ip-компьютера>:8766/mobile")
+                 + " — это микрофон и план."),
     })
 
 

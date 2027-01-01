@@ -155,9 +155,19 @@ def find_tv(arp_text: str, mac: str = "") -> dict[str, Any]:
                     "он в той же Wi-Fi сети."}
 
 
+def bridge_url(host: str, port: int, page: str = "/tv") -> str:
+    """Any page of the bridge: ``/tv`` for the television, ``/mobile`` for the phone."""
+    return f"http://{host}:{int(port)}{page}"
+
+
 def tv_url(host: str, port: int) -> str:
     """The page to open in the TV's browser."""
-    return f"http://{host}:{int(port)}/tv"
+    return bridge_url(host, port, "/tv")
+
+
+def mobile_url(host: str, port: int) -> str:
+    """The page to open on the phone: the same bridge, its microphone and its screen."""
+    return bridge_url(host, port, "/mobile")
 
 
 # --------------------------------------------------------------------------- #

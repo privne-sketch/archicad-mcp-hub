@@ -4,7 +4,9 @@
 — без клавиатуры. Для этого нужны две вещи: **картинка на телевизоре** и **микрофон, который
 слышит комнату**. Беспроводной приёмник (DJI Mic Mini и аналоги) воткнут в компьютер, и голосовые
 команды идут **не на телевизор, а напрямую в компьютер** — к агенту. Раздел 2 описывает эту связку
-подробнее; пульт телевизора остаётся запасным вводом (разделы 3–4).
+подробнее; пульт телевизора остаётся запасным вводом (разделы 3–4). Третий микрофон комнаты —
+смартфон: приложение Android или страница `http://<ip-компьютера>:8766/mobile`, отдельный документ
+[`ANDROID.md`](ANDROID.md).
 
 ## 1. Картинка на телевизоре
 
@@ -201,7 +203,8 @@ archicad-hub tv --fps 4 --quality 80    # плавнее и чётче, если
 | Файл | Что в нём |
 |---|---|
 | `src/archicad_mcp_hub/tv.py` | ARP-поиск телевизора, `DisplaySwitch.exe`, клавиши пульта, MJPEG-поток, страница для телевизора |
-| `src/archicad_mcp_hub/voicebridge.py` | Мост: `/tv`, `/stream.mjpg`, `/tv/key`, `/tv/voice`, `/tv/listen`, `/tv/state`, `/devices`, `/tv/continuous` |
+| `src/archicad_mcp_hub/voicebridge.py` | Мост: `/tv`, `/stream.mjpg`, `/tv/key`, `/tv/voice`, `/tv/listen`, `/tv/state`, `/devices`, `/tv/continuous`, `/mobile`, `/mobile/state`, `/mobile/discovery`, `/mobile/voice`, `/mobile/run`, `/mobile/tv` |
+| `src/archicad_mcp_hub/mobile.py` | Телефон: страница `/mobile` (микрофон, план, «Выполнить», телевизор), маршрутизация фразы, запуск шагов, поиск телевизора с телефона — см. [`ANDROID.md`](ANDROID.md) |
 | `src/archicad_mcp_hub/microphone.py` | Устройства записи ОС (`Get-PnpDevice`, `arecord -l`), выбор по имени, `ms-settings:sound`, подсказка о прослушивании |
 | `src/archicad_mcp_hub/voice.py` | `ARCHICAD_MCP_VOICE_HOST` — интерфейс моста (по умолчанию только localhost) |
 | `src/archicad_mcp_hub/server.py` | Инструменты `archicad_tv_status`, `archicad_tv_stream`, `archicad_tv_project`, `archicad_tv_remote`, `archicad_voice_microphone`, `archicad_voice_handsfree` |

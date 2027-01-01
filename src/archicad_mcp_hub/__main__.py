@@ -8,6 +8,7 @@
     archicad-hub catalog --search wall --group "Element Commands"
     archicad-hub voice               # push-to-talk page: speech in, speech out
     archicad-hub tv --mac 58:5E:2F   # the workspace on the room's TV, remote as input
+    archicad-hub mobile              # the phone as a microphone with a screen
     archicad-hub voice ask "Какой этаж?"
     archicad-hub uninstall cursor
 """
@@ -58,6 +59,10 @@ def build_parser() -> argparse.ArgumentParser:
     voice.add_argument("--no-copy", action="store_true", help="Do not copy speech to the clipboard")
     voice.add_argument("--type", dest="type_text", action="store_true",
                        help="Paste each phrase into the focused window and press Enter")
+
+    mobile = sub.add_parser("mobile", help="Phone: the room's microphone with a screen (/mobile)")
+    mobile.add_argument("--port", type=int, default=None, help="Bridge port for the phone (default 8766)")
+    mobile.add_argument("--mac", default="", help="TV MAC address, so the phone is shown the right TV")
 
     tv = sub.add_parser("tv", help="TV: project the workspace onto the room's TV and use its remote")
     tv.add_argument("--port", type=int, default=None, help="Bridge port for the TV (default 8766)")
@@ -157,6 +162,31 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         return 0
 
+    if args.command == "mobile":
+        import os
+
+        from . import tv as tv_module
+        from . import voice as voice_module
+
+        if args.port is not None:
+            os.environ["ARCHICAD_MCP_VOICE_PORT"] = str(args.port)
+        if args.mac:
+            os.environ[tv_module.TV_MAC_ENV] = args.mac
+        os.environ["ARCHICAD_MCP_VOICE_HOST"] = "0.0.0.0"  # the phone is not on localhost
+        voice_module.ensure_bridge()
+        port = voice_module.port()
+        print(f"Мост: {voice_module._bridge.url}")
+        for address in tv_module.lan_addresses():
+            print(f"Телефон (микрофон и план): {tv_module.mobile_url(address, port)}")
+            print(f"Телевизор (поток Archicad): {tv_module.tv_url(address, port)}")
+        print("Мост работает: Ctrl+C — остановить.")
+        try:
+            while True:
+                time.sleep(1)
+        except KeyboardInterrupt:
+            voice_module.stop_bridge()
+        return 0
+
     if args.command == "tv":
         import os
 
@@ -180,6 +210,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"TV: {found['tv']['ip'] if found['tv'] else 'не найден в arp-таблице'}")
         for url in urls:
             print(f"Откройте на телевизоре: {url}")
+        for address in tv_module.lan_addresses():
+            print(f"Телефон (микрофон и план): {tv_module.mobile_url(address, voice_module.port())}")
         if found["note"]:
             print(found["note"])
         if not args.no_stream:
