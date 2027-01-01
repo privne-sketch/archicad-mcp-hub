@@ -5,9 +5,10 @@ from __future__ import annotations
 import asyncio
 import json
 import re
+import ssl
+import subprocess
 import urllib.error
 import urllib.request
-import zipfile
 from pathlib import Path
 
 import pytest
@@ -15,7 +16,6 @@ import pytest
 from archicad_mcp_hub import mobile, server, setup, tv, voicebridge
 
 ANDROID = Path(__file__).resolve().parents[1] / "mobile" / "android"
-APK = Path(__file__).resolve().parents[1] / "release" / "archicad-hub-1.0-debug.apk"
 ARP_WINDOWS = """Interface: 192.168.1.5 --- 0x3
   192.168.1.10         58-5e-2f-c8-e2-90     dynamic
   192.168.1.1          00-11-32-aa-bb-cc     dynamic"""
@@ -374,7 +374,7 @@ def test_android_project_is_the_phone_client():
     main = (ANDROID / "app/src/main/java/io/github/privne/archicadhub/MainActivity.kt").read_text(
         encoding="utf-8")
     assert "addJavascriptInterface" in main and "NativeSpeech" in main
-    assert "loadUrl(server.mobileUrl)" in main
+    assert "server.mobileUrl" in main and "demo.html?demo=1" in main
     assert "SpeechRecognizer" in (ANDROID / "app/src/main/java/io/github/privne/archicadhub/Speech.kt"
                                  ).read_text(encoding="utf-8")
 
@@ -404,10 +404,198 @@ def test_app_offers_the_phone_voices_and_remembers_the_choice():
     assert "fun setVoice(name: String)" in bridge
 
 
-def test_apk_is_built_and_carries_the_chat_page():
-    assert APK.exists() and APK.stat().st_size > 200_000
-    with zipfile.ZipFile(APK) as archive:
-        names = archive.namelist()
-        dex = archive.read("classes.dex").decode("utf-8", "ignore")
-    assert "classes.dex" in names and "AndroidManifest.xml" in names
-    assert "setVoice" in dex and "voices" in dex
+def test_the_app_binary_is_not_shipped():
+    """The repository carries sources and a build script, never the APK itself."""
+    ignore = (Path(__file__).resolve().parents[1] / ".gitignore").read_text(encoding="utf-8")
+    assert "release/*.apk" in ignore
+    assert not list((Path(__file__).resolve().parents[1] / "release").glob("*.apk"))
+    assert (ANDROID / "build.sh").exists() or (ANDROID.parent / "build.sh").exists()
+
+
+# --------------------------------------------------------------------------- #
+# Demo: the application can be tried before there is a server
+# --------------------------------------------------------------------------- #
+def _raw(base, path, method="GET", payload=None, headers=None, json_body=True):
+    """One request with the headers kept: security lives in the headers."""
+    body = None
+    if payload is not None:
+        body = json.dumps(payload).encode() if json_body else payload
+    request = urllib.request.Request(base + path, data=body, method=method)
+    for key, value in (headers or {}).items():
+        request.add_header(key, value)
+    if payload is not None and json_body and "Content-Type" not in (headers or {}):
+        request.add_header("Content-Type", "application/json")
+    try:
+        with urllib.request.urlopen(request, timeout=10) as response:
+            return response.status, response.read(), response.headers
+    except urllib.error.HTTPError as error:
+        return error.code, error.read(), error.headers
+
+
+def test_the_page_can_be_tried_without_a_server():
+    """Demo mode is a switch in the settings, and it answers everything itself."""
+    html = mobile.page()
+    for needle in ('id="demoToggle"', "Демо-режим: выкл", 'id="demoTv"', "Тест на телевизор",
+                   'id="demoNote"', 'id="testcard"', "Тестовый сигнал",
+                   "demoGet", "demoPost", "demo=1", "startDemoTv", "stopDemoTv"):
+        assert needle in html, needle
+    # without the switch the page still talks to the bridge
+    assert 'if (demo.on) return demoGet(url);' in html
+    assert 'if (demo.on) return demoPost(url, body);' in html
+
+
+def test_the_page_shipped_with_the_app_is_the_servers_page():
+    """One page, two homes: the APK bundles exactly what the bridge serves."""
+    asset = ANDROID / "app/src/main/assets/demo.html"
+    assert asset.read_text(encoding="utf-8") == mobile.page()
+
+
+def test_the_television_gets_a_test_card_instead_of_archicad(bridge):
+    status, body, headers = _raw(bridge.url, "/demo/tv")
+    assert status == 200
+    page = body.decode("utf-8")
+    for needle in ("ТЕСТОВЫЙ СИГНАЛ", "ARCHICAD HUB", "Archicad не подключён", "id=\"clock\""):
+        assert needle in page, needle
+    assert "script-src" in headers["Content-Security-Policy"]
+
+
+def test_the_test_card_is_public_so_a_television_needs_no_code(locked_bridge):
+    _, base = locked_bridge
+    assert _raw(base, "/demo/tv")[0] == 200
+
+
+def test_the_app_serves_the_test_card_from_the_phone_itself():
+    """With no server at all the phone becomes one for the television."""
+    demo = (ANDROID / "app/src/main/java/io/github/privne/archicadhub/DemoServer.kt"
+            ).read_text(encoding="utf-8")
+    for needle in ("ServerSocket", "ТЕСТОВЫЙ СИГНАЛ", "fun start()", "fun stop()",
+                   "isSiteLocalAddress", "Content-Length"):
+        assert needle in demo, needle
+    app = (ANDROID / "app/src/main/java/io/github/privne/archicadhub/NativeApp.kt"
+           ).read_text(encoding="utf-8")
+    assert "fun startDemoTv()" in app and "fun stopDemoTv()" in app
+    activity = (ANDROID / "app/src/main/java/io/github/privne/archicadhub/ServerActivity.kt"
+                ).read_text(encoding="utf-8")
+    assert "Демо без сервера" in activity and 'putExtra("demo", true)' in activity
+
+
+# --------------------------------------------------------------------------- #
+# The channel: the bridge on a public address
+# --------------------------------------------------------------------------- #
+def test_a_page_from_another_origin_cannot_drive_the_bridge(locked_bridge):
+    """CSRF and DNS rebinding: the bridge only obeys its own pages."""
+    _, base = locked_bridge
+    status, body, _ = _raw(base, "/mobile/login", "POST", {"code": "Room-Code-42"},
+                           headers={"Origin": "https://evil.example"})
+    assert status == 403 and "источника" in json.loads(body)["error"]
+    status, _, _ = _raw(base, "/mobile/login", "POST", {"code": "Room-Code-42"},
+                        headers={"Origin": base})
+    assert status == 200  # its own origin is welcome
+
+
+def test_a_post_must_speak_json(locked_bridge):
+    """A form from another site cannot post here: the content type is part of the door."""
+    _, base = locked_bridge
+    status, body, _ = _raw(base, "/mobile/login", "POST", b"code=Room-Code-42",
+                           headers={"Content-Type": "application/x-www-form-urlencoded"},
+                           json_body=False)
+    assert status == 415
+    status, _, _ = _raw(base, "/mobile/login", "POST", {"code": "Room-Code-42"})
+    assert status == 200
+
+
+def test_an_oversized_body_is_refused(locked_bridge):
+    _, base = locked_bridge
+    status, body, _ = _raw(base, "/mobile/chat", "POST",
+                           b'{"text": "' + b"a" * (2 << 20) + b'"}',
+                           headers={"Content-Type": "application/json"}, json_body=False)
+    assert status == 413
+    assert "большой" in json.loads(body)["error"]
+
+
+def test_the_session_cookie_is_locked_down(locked_bridge):
+    """HttpOnly, Strict, and Secure as soon as the phone came over TLS."""
+    _, base = locked_bridge
+    _, _, headers = _raw(base, "/mobile/login", "POST", {"code": "Room-Code-42"})
+    plain = headers["Set-Cookie"]
+    assert "HttpOnly" in plain and "SameSite=Strict" in plain and "Secure" not in plain
+    _, _, headers = _raw(base, "/mobile/login", "POST", {"code": "Room-Code-42"},
+                         headers={"X-Forwarded-Proto": "https"})
+    assert "Secure" in headers["Set-Cookie"]
+    token = plain.split(";")[0]
+    _, _, headers = _raw(base, "/mobile/logout", "POST", {}, headers={"Cookie": token})
+    assert "Max-Age=0" in headers["Set-Cookie"]
+
+
+def test_the_pages_carry_the_security_headers(bridge):
+    status, body, headers = _raw(bridge.url, "/mobile")
+    assert status == 200
+    csp = headers["Content-Security-Policy"]
+    for needle in ("default-src 'self'", "frame-ancestors 'none'", "object-src 'none'",
+                   "base-uri 'none'", "form-action 'none'", "connect-src 'self'"):
+        assert needle in csp, needle
+    assert headers["X-Frame-Options"] == "DENY"
+    assert headers["X-Content-Type-Options"] == "nosniff"
+    assert headers["Referrer-Policy"] == "no-referrer"
+    assert headers["Cache-Control"] == "no-store"
+    assert headers["Cross-Origin-Resource-Policy"] == "same-origin"
+    assert "Python" not in headers["Server"] and "3." not in headers["Server"]
+
+
+def test_every_page_gets_its_own_nonce(bridge):
+    """The inline code is allowed by a nonce, so injected script has nothing to ride on."""
+    _, first, headers = _raw(bridge.url, "/mobile")
+    _, second, _ = _raw(bridge.url, "/mobile")
+    nonce = re.search(r"'nonce-([^']+)'", headers["Content-Security-Policy"]).group(1)
+    assert f'<script nonce="{nonce}">' in first.decode("utf-8")
+    assert f'<style nonce="{nonce}">' in first.decode("utf-8")
+    other = re.search(r"'nonce-([^']+)'", _raw(bridge.url, "/tv")[2]["Content-Security-Policy"])
+    assert other.group(1) != nonce
+
+
+def test_a_new_code_kills_the_old_sessions():
+    """A leaked code is revoked without restarting the bridge."""
+    bridge = voicebridge.Bridge(port=0, code="First-Code").start()
+    try:
+        token = bridge.login("First-Code")["token"]
+        assert bridge.check(token) is True
+        pair = bridge.issue_pair()
+        bridge.rotate_code("Second-Code")
+        assert bridge.check(token) is False
+        assert bridge.login("", pair)["ok"] is False
+        assert bridge.login("First-Code")["ok"] is False
+        assert bridge.login("Second-Code")["ok"] is True
+    finally:
+        bridge.stop()
+
+
+def test_the_code_is_compared_in_constant_time():
+    """A guess must not be faster to confirm than to refute."""
+    source = Path(voicebridge.__file__).read_text(encoding="utf-8")
+    assert "hmac.compare_digest" in source
+    assert "secrets.token_urlsafe" in source
+    assert "uuid.uuid4().hex" not in source.split("def login")[1].split("def rotate_code")[0]
+
+
+def test_the_bridge_can_speak_tls(tmp_path):
+    """A certificate in front of the bridge: the channel is encrypted end to end."""
+    cert, key = tmp_path / "bridge.crt", tmp_path / "bridge.key"
+    made = subprocess.run(
+        ["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2",
+         "-subj", "/CN=127.0.0.1", "-keyout", str(key), "-out", str(cert)],
+        capture_output=True, check=False)
+    if made.returncode != 0:
+        pytest.skip("openssl is not installed")
+    bridge = voicebridge.Bridge(port=0, certfile=str(cert), keyfile=str(key)).start()
+    try:
+        assert bridge.scheme == "https" and bridge.url.startswith("https://")
+        context = ssl.create_default_context()
+        context.check_hostname = False
+        context.verify_mode = ssl.CERT_NONE
+        with urllib.request.urlopen(f"{bridge.url}/health", context=context, timeout=10) as answer:
+            assert answer.status == 200 and json.loads(answer.read())["bridge"]
+        with pytest.raises(OSError):
+            # a plain request is refused: the bridge speaks TLS and nothing else
+            urllib.request.urlopen(f"http://127.0.0.1:{bridge.port}/health", timeout=10)
+    finally:
+        bridge.stop()

@@ -351,6 +351,41 @@ class TVStream:
 # --------------------------------------------------------------------------- #
 # The page the TV opens
 # --------------------------------------------------------------------------- #
+def test_card() -> str:
+    """The picture a television shows while there is no Archicad to stream.
+
+    Demo mode has no server behind it, so the bridge (or the phone itself) answers with this
+    page: black and gold, the word «тестовый сигнал» and a clock that proves the page is live.
+    """
+    return """<!doctype html>
+<html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Archicad Hub · тест</title>
+<style>
+  body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+         background: radial-gradient(80% 60% at 50% 30%, #1a1710, #05060a 70%);
+         color: #e9e6df; font: 34px/1.4 "Segoe UI", Roboto, Arial, sans-serif; }
+  main { text-align: center; padding: 6vh 5vw; }
+  h1 { margin: 0; font-size: 64px; letter-spacing: .18em; color: #d4af37; font-weight: 700; }
+  h2 { margin: 24px 0 0; font-size: 40px; letter-spacing: .22em; color: #f0d78c; }
+  p { color: #8b8f98; font-size: 30px; margin: 28px 0 0; }
+  #clock { color: #e9e6df; font-variant-numeric: tabular-nums; }
+</style></head>
+<body><main>
+  <h1>ARCHICAD HUB</h1>
+  <h2>ТЕСТОВЫЙ СИГНАЛ</h2>
+  <p>Телевизор в сети и видит мост.<br>Демо-режим: Archicad не подключён.</p>
+  <p id="clock">—</p>
+</main>
+<script>
+function tick() {
+  document.getElementById('clock').textContent = new Date().toLocaleString('ru-RU');
+}
+tick(); setInterval(tick, 1000);
+</script>
+</body></html>"""
+
+
 def tv_page(url: str = "") -> str:
     """HTML for the TV: the stream, the remote keys, and voice when the browser has it."""
     return """<!doctype html>

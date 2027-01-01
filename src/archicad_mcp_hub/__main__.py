@@ -23,6 +23,26 @@ import time
 from . import __version__
 
 
+def _make_certificate(folder: str) -> tuple[str, str] | None:
+    """A self-signed certificate for a bridge that sits behind its own address."""
+    import subprocess
+    from pathlib import Path
+
+    target = Path(folder).expanduser()
+    target.mkdir(parents=True, exist_ok=True)
+    cert, key = target / "bridge.crt", target / "bridge.key"
+    openssl = subprocess.run(
+        ["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "825",
+         "-subj", "/CN=archicad-hub", "-keyout", str(key), "-out", str(cert)],
+        capture_output=True, text=True, check=False)
+    if openssl.returncode != 0 or not cert.exists() or not key.exists():
+        print("openssl не смог выпустить сертификат: поставьте openssl или передайте "
+              "--tls-cert/--tls-key.")
+        return None
+    print(f"Сертификат: {cert} (самоподписанный, 825 дней). Телефон попросит доверять ему.")
+    return str(cert), str(key)
+
+
 def _print(data) -> None:
     if isinstance(data, (dict, list)):
         print(json.dumps(data, ensure_ascii=False, indent=2, default=str))
@@ -69,6 +89,10 @@ def build_parser() -> argparse.ArgumentParser:
     mobile.add_argument("--mac", default="", help="TV MAC address, so the phone is shown the right TV")
     mobile.add_argument("--code", default="",
                         help="Code the phone must type once; kept in ~/.archicad-mcp-hub/bridge.code")
+    mobile.add_argument("--tls-cert", default="", help="PEM certificate: the bridge speaks https")
+    mobile.add_argument("--tls-key", default="", help="PEM private key for --tls-cert")
+    mobile.add_argument("--make-cert", default="", metavar="DIR",
+                        help="Write a self-signed certificate into DIR and serve https with it")
 
     tv = sub.add_parser("tv", help="TV: project the workspace onto the room's TV and use its remote")
     tv.add_argument("--port", type=int, default=None, help="Bridge port for the TV (default 8766)")
@@ -191,6 +215,16 @@ def main(argv: list[str] | None = None) -> int:
             voicebridge.save_bridge_code(args.code)
             os.environ["ARCHICAD_MCP_BRIDGE_CODE"] = args.code.strip()
             print("Код доступа сохранён: ~/.archicad-mcp-hub/bridge.code (0600)")
+        if args.make_cert:
+            made = _make_certificate(args.make_cert)
+            if made:
+                os.environ["ARCHICAD_MCP_BRIDGE_CERT"], os.environ["ARCHICAD_MCP_BRIDGE_KEY"] = made
+        if args.tls_cert or args.tls_key:
+            if not (args.tls_cert and args.tls_key):
+                print("Нужны оба: --tls-cert и --tls-key.")
+                return 2
+            os.environ["ARCHICAD_MCP_BRIDGE_CERT"] = args.tls_cert
+            os.environ["ARCHICAD_MCP_BRIDGE_KEY"] = args.tls_key
         os.environ["ARCHICAD_MCP_VOICE_HOST"] = "0.0.0.0"  # the phone is not on localhost
         voice_module.ensure_bridge()
         port = voice_module.port()

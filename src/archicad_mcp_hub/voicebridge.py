@@ -18,9 +18,13 @@ user dictates and copies it to the clipboard.
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import json
 import os
 import queue
+import secrets
+import ssl
 import threading
 import time
 import uuid
@@ -53,6 +57,11 @@ def bridge_code() -> str:
         return CODE_FILE.read_text(encoding="utf-8").strip()
     except OSError:
         return ""
+
+
+def _stamp(code: str) -> str:
+    """A fingerprint of the code: sessions die with it when the code changes."""
+    return hashlib.sha256((code or "").encode("utf-8")).hexdigest()[:32]
 
 
 def save_bridge_code(code: str) -> Path:
@@ -329,7 +338,8 @@ class Bridge:
     """HTTP server that relays speech events between the agent and the browser page."""
 
     def __init__(self, host: str = "127.0.0.1", port: int = 8766, lang: str = DEFAULT_LANG,
-                 ping_seconds: float = SSE_PING_SECONDS, code: str = "") -> None:
+                 ping_seconds: float = SSE_PING_SECONDS, code: str = "",
+                 certfile: str = "", keyfile: str = "") -> None:
         self.host = host
         self.port = int(port)
         self.lang = lang
@@ -353,9 +363,12 @@ class Bridge:
         # The door: a code from the server, session cookies on the phone and the TV, and
         # short-lived pairing tokens for a television that has no keyboard.
         self._code = code or bridge_code()
-        self._sessions: dict[str, float] = {}
-        self._pairs: dict[str, float] = {}
+        self._stamp = _stamp(self._code)
+        self._sessions: dict[str, tuple[float, str]] = {}
+        self._pairs: dict[str, tuple[float, str]] = {}
         self._failures: dict[str, tuple[int, float]] = {}
+        self._certfile = certfile
+        self._keyfile = keyfile
 
     # ---------------------------------------------------------------- lifecycle
     def start(self) -> Bridge:
@@ -370,6 +383,11 @@ class Bridge:
             ) from exc
         server.daemon_threads = True
         server.bridge = self  # type: ignore[attr-defined]
+        if self._certfile and self._keyfile:
+            context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            context.minimum_version = ssl.TLSVersion.TLSv1_2
+            context.load_cert_chain(self._certfile, self._keyfile)
+            server.socket = context.wrap_socket(server.socket, server_side=True)
         self._server = server
         self.port = server.server_address[1]
         self._thread = threading.Thread(
@@ -392,8 +410,12 @@ class Bridge:
         return self._server is not None
 
     @property
+    def scheme(self) -> str:
+        return "https" if self._certfile and self._keyfile else "http"
+
+    @property
     def url(self) -> str:
-        return f"http://{self.host}:{self.port}"
+        return f"{self.scheme}://{self.host}:{self.port}"
 
     # ------------------------------------------------------------------- state
     def clients(self) -> int:
@@ -420,40 +442,50 @@ class Bridge:
     def login(self, code: str, token: str = "") -> dict[str, Any]:
         """Exchange the code (or a pairing token) for a session cookie."""
         now = time.time()
-        self._sessions = {key: till for key, till in self._sessions.items() if till > now}
-        self._pairs = {key: till for key, till in self._pairs.items() if till > now}
+        self._sessions = {key: slot for key, slot in self._sessions.items() if slot[0] > now}
+        self._pairs = {key: slot for key, slot in self._pairs.items() if slot[0] > now}
         if not self._code:
             return {"ok": True, "token": "", "required": False}
         if token and self._pairs.pop(token, None):
             passed = True
         else:
-            passed = bool(code) and code.strip() == self._code
+            # Constant time: a guess must not be faster to confirm than to refute.
+            passed = hmac.compare_digest((code or "").strip().encode("utf-8"),
+                                         self._code.encode("utf-8"))
         if not passed:
             return {"ok": False, "required": True}
-        session = uuid.uuid4().hex
-        self._sessions[session] = now + SESSION_SECONDS
+        session = secrets.token_urlsafe(32)
+        self._sessions[session] = (now + SESSION_SECONDS, self._stamp)
         while len(self._sessions) > MAX_SESSIONS:
-            del self._sessions[min(self._sessions, key=self._sessions.get)]
+            del self._sessions[min(self._sessions, key=lambda key: self._sessions[key][0])]
         return {"ok": True, "token": session, "required": True}
 
+    def rotate_code(self, code: str) -> None:
+        """A new code, and every session and pairing token dies with the old one."""
+        self._code = code or ""
+        self._stamp = _stamp(self._code)
+        self._sessions.clear()
+        self._pairs.clear()
+        self._failures.clear()
+
     def logout(self, token: str) -> bool:
-        return self._sessions.pop(token, None) is not None
+        return self._sessions.pop(token or "", None) is not None
 
     def check(self, token: str) -> bool:
-        till = self._sessions.get(token or "")
-        if not till:
+        slot = self._sessions.get(token or "")
+        if not slot:
             return False
-        if till <= time.time():
-            self._sessions.pop(token, None)
+        if slot[0] <= time.time() or slot[1] != self._stamp:
+            self._sessions.pop(token or "", None)
             return False
         return True
 
     def issue_pair(self) -> str:
         """A single-use token for a television with no keyboard: valid for ten minutes."""
-        token = uuid.uuid4().hex
-        self._pairs[token] = time.time() + PAIR_SECONDS
+        token = secrets.token_urlsafe(24)
+        self._pairs[token] = (time.time() + PAIR_SECONDS, self._stamp)
         while len(self._pairs) > MAX_SESSIONS:
-            del self._pairs[min(self._pairs, key=self._pairs.get)]
+            del self._pairs[min(self._pairs, key=lambda key: self._pairs[key][0])]
         return token
 
     def locked(self, address: str) -> bool:
@@ -627,19 +659,47 @@ class Bridge:
             return None
 
 
+def _csp(nonce: str) -> str:
+    """The page's contract with the browser: only its own code, only its own origin.
+    A fresh nonce per response; the inline fallback keeps very old television browsers alive."""
+    inline = f"'nonce-{nonce}' 'unsafe-inline'" if nonce else "'self' 'unsafe-inline'"
+    return ("default-src 'self'; img-src 'self' data:; media-src 'self'; "
+            f"style-src {inline}; script-src {inline}; font-src 'self' data:; "
+            "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; "
+            "object-src 'none'")
+
+
+MAX_BODY = 1 << 20  # a phrase, a plan, a device list: nothing legitimate is a megabyte
+
+
 class _Handler(BaseHTTPRequestHandler):
-    server_version = "ArchicadVoice/1.0"
+    body_error = 0
+    server_version = "ArchicadBridge/2.0"
+    sys_version = ""  # the bridge does not advertise the interpreter it runs on
+
+    def version_string(self) -> str:
+        return self.server_version  # no trailing interpreter version
 
     def log_message(self, *args: Any) -> None:  # noqa: D102 - keep the console quiet
         return
 
     # ------------------------------------------------------------------- output
+    def _guard_headers(self, nonce: str = "") -> None:
+        """The headers that make a page on the public internet hard to abuse."""
+        self.send_header("Content-Security-Policy", _csp(nonce))
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+
     def _json(self, code: int, payload: dict[str, Any],
               cookie: str | None = None) -> None:
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
+        self._guard_headers()
         if cookie is not None:
             self.send_header("Set-Cookie", cookie)
         self.end_headers()
@@ -670,11 +730,29 @@ class _Handler(BaseHTTPRequestHandler):
         self._json(401, {"ok": False, "error": "Нужен код доступа к мосту",
                          "auth": True})
 
+    def _origin_allowed(self) -> bool:
+        """A page from another origin must not drive this bridge (DNS rebinding, CSRF)."""
+        origin = self.headers.get("Origin")
+        if not origin:
+            return True
+        return urlparse(origin).netloc.lower() == (self.headers.get("Host") or "").lower()
+
+    def _secure(self) -> bool:
+        """True when the phone reached the bridge over TLS, directly or through a proxy."""
+        return (self.server.bridge.scheme == "https"  # type: ignore[attr-defined]
+                or self.headers.get("X-Forwarded-Proto", "").lower() == "https")
+
     def _page(self, body: bytes | None = None, content_type: str = "text/html; charset=utf-8") -> None:
         body = body if body is not None else PAGE.encode("utf-8")
+        nonce = ""
+        if content_type.startswith("text/html"):
+            nonce = secrets.token_urlsafe(18)
+            for tag in (b"<script>", b"<style>"):
+                body = body.replace(tag, tag[:-1] + f' nonce="{nonce}">'.encode(), 1)
         self.send_response(200)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
+        self._guard_headers(nonce)
         self.end_headers()
         self.wfile.write(body)
 
@@ -707,7 +785,8 @@ class _Handler(BaseHTTPRequestHandler):
     def _events(self) -> None:
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream; charset=utf-8")
-        self.send_header("Cache-Control", "no-cache")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Connection", "keep-alive")
         self.end_headers()
         client = self.server.bridge._subscribe()  # type: ignore[attr-defined]
@@ -732,7 +811,7 @@ class _Handler(BaseHTTPRequestHandler):
     # -------------------------------------------------------------------- input
     def do_GET(self) -> None:  # noqa: N802 - http.server API
         path = urlparse(self.path).path
-        public = {"/", "/health", "/status", "/mobile", "/tv"}
+        public = {"/", "/health", "/status", "/mobile", "/tv", "/demo/tv"}
         if path not in public and not self._authorized():
             self._deny()
             return
@@ -746,6 +825,10 @@ class _Handler(BaseHTTPRequestHandler):
             from . import tv as tv_module
 
             self._page(tv_module.tv_page().encode("utf-8"))
+        elif path == "/demo/tv":
+            from . import tv as tv_module
+
+            self._page(tv_module.test_card().encode("utf-8"))
         elif path == "/stream.mjpg":
             self._stream()
         elif path == "/tv/state":
@@ -769,7 +852,10 @@ class _Handler(BaseHTTPRequestHandler):
                 host=self.headers.get("Host", ""),
                 scheme=self.headers.get("X-Forwarded-Proto", "")))
         elif path == "/next":
-            timeout = float(parse_qs(urlparse(self.path).query).get("timeout", ["1"])[0])
+            try:
+                timeout = float(parse_qs(urlparse(self.path).query).get("timeout", ["1"])[0])
+            except ValueError:
+                timeout = 1.0
             self._json(200, {"text": self.server.bridge.next_transcript(timeout)})  # type: ignore[attr-defined]
         else:
             self._json(404, {"ok": False, "error": "not found"})
@@ -790,28 +876,64 @@ class _Handler(BaseHTTPRequestHandler):
         cookie = ""
         if answer["token"]:
             cookie = (f"{SESSION_COOKIE}={answer['token']}; Path=/; Max-Age={SESSION_SECONDS}; "
-                      "HttpOnly; SameSite=Lax")
+                      "HttpOnly; SameSite=Strict"
+                      + ("; Secure" if self._secure() else ""))
         self._json(200, {"ok": True, "required": answer["required"]}, cookie=cookie)
 
     def _body(self) -> dict[str, Any]:
-        length = int(self.headers.get("Content-Length") or 0)
-        raw = self.rfile.read(length) if length else b""
+        """The request body, capped: a phrase is small, and a bridge has no room for more."""
+        self.body_error = 0
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            self.body_error = 400
+            return {}
+        if length > MAX_BODY:
+            self._drain(length)
+            self.body_error = 413
+            return {}
+        raw = self.rfile.read(length) if length > 0 else b""
         try:
             payload = json.loads(raw or b"{}")
         except json.JSONDecodeError:
+            self.body_error = 400
             return {}
-        return payload if isinstance(payload, dict) else {}
+        if not isinstance(payload, dict):
+            self.body_error = 400
+            return {}
+        return payload
+
+    def _drain(self, length: int) -> None:
+        """Read a refused body off the wire, so the client hears the refusal."""
+        remaining = min(length, MAX_BODY * 8)
+        while remaining > 0:
+            chunk = self.rfile.read(min(remaining, 65536))
+            if not chunk:
+                break
+            remaining -= len(chunk)
 
     def do_POST(self) -> None:  # noqa: N802 - http.server API
         bridge = self.server.bridge  # type: ignore[attr-defined]
         path = urlparse(self.path).path
+        if not self._origin_allowed():
+            self._json(403, {"ok": False, "error": "Запрос из другого источника отклонён"})
+            return
+        if "application/json" not in (self.headers.get("Content-Type") or "").lower():
+            self._json(415, {"ok": False, "error": "Нужен Content-Type: application/json"})
+            return
         payload = self._body()
+        if self.body_error:
+            self._json(self.body_error, {"ok": False, "error": (
+                "Слишком большой запрос" if self.body_error == 413 else "Нужен JSON-объект")})
+            return
         if path == "/mobile/login":
             self._login(payload.get("code", ""), payload.get("token", ""))
             return
         if path == "/mobile/logout":
             bridge.logout(self._session_cookie())
-            self._json(200, {"ok": True}, cookie=f"{SESSION_COOKIE}=; Max-Age=0; Path=/")
+            self._json(200, {"ok": True},
+                       cookie=f"{SESSION_COOKIE}=; Max-Age=0; Path=/; "
+                              f"{'Secure; ' if self._secure() else ''}HttpOnly; SameSite=Strict")
             return
         if path not in ("/result", "/transcript", "/say", "/listen", "/ask", "/devices") \
                 and not self._authorized():

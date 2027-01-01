@@ -434,6 +434,16 @@ PAGE = """<!doctype html>
   .urls li { margin: 4px 0; word-break: break-all; }
   .hint { color: #6c7078; font-size: 12px; }
   .value { color: var(--gold-2); font: 13px/1.4 var(--mono); word-break: break-all; }
+  .testcard { position: fixed; inset: 0; z-index: 35; display: flex; align-items: center;
+              justify-content: center; background: #05060a; }
+  .testcard.hidden { display: none; }
+  .testcard .card { text-align: center; padding: 28px; border: 1px solid var(--gold-dim);
+                    border-radius: 18px; background: radial-gradient(circle at 50% 0%,
+                    rgba(212,175,55,.16), transparent 70%), var(--panel); }
+  .testcard .brand { font-size: 26px; letter-spacing: .26em; }
+  .testcard .label { margin: 14px 0 6px; color: var(--gold);
+                     font: 700 15px/1 var(--mono); letter-spacing: .3em; text-transform: uppercase; }
+  .testcard .sub { color: var(--muted); font: 13px/1.6 var(--mono); }
 </style>
 </head>
 <body>
@@ -458,6 +468,15 @@ PAGE = """<!doctype html>
   <button class="round" id="mic" title="Сказать">●</button>
   <button class="round" id="send" title="Отправить" hidden>→</button>
 </div>
+
+<section class="testcard hidden" id="testcard">
+  <div class="card">
+    <div class="brand">Archicad <span class="thin">Hub</span></div>
+    <div class="label">Тестовый сигнал</div>
+    <div class="sub" id="testcardTime">—</div>
+    <div class="sub" id="testcardUrl">—</div>
+  </div>
+</section>
 
 <section class="gate hidden" id="gate">
   <div class="card">
@@ -514,6 +533,16 @@ PAGE = """<!doctype html>
         <button class="btn" id="testVoice">Проверить голос</button>
       </div>
       <p class="hint">В голосовом режиме ответы агента звучат; в режиме «Печатать» — только текст.</p>
+    </div>
+    <div class="section">
+      <h4>Тест и эмуляция</h4>
+      <p class="hint">Проверить приложение без сервера: чат, голос, план и картинка на
+      телевизоре — тестовая таблица вместо рабочего стола Archicad.</p>
+      <div class="row">
+        <button class="btn" id="demoToggle">Демо-режим: выкл</button>
+        <button class="btn ghost" id="demoTv">Тест на телевизор</button>
+      </div>
+      <div class="hint" id="demoNote"></div>
     </div>
     <div class="section">
       <h4>Доступ</h4>
@@ -616,8 +645,124 @@ function addQuestion(message) {
   input.onkeydown = (event) => { if (event.key === "Enter") reply(); };
 }
 
+/* --------------------------------------------------------- test emulation */
+/* Everything the bridge does, without the bridge: a phone can be checked before there is
+   a server - the chat answers, the plan renders, the voice speaks and the television gets a
+   test card instead of the Archicad desktop. */
+const demo = {
+  /* `?demo=1` lets the application open the page without a server at all. */
+  on: localStorage.getItem("archicad.demo") === "1" || /[?&]demo=1(&|$)/.test(location.search),
+  stream: false,
+  tvUrl: "",
+  reply(text) {
+    const phrase = String(text).toLowerCase();
+    if (phrase.includes("3d") || phrase.includes("покажи")) {
+      return "Показываю модель в 3D. В демо-режиме телевизор получает тестовую таблицу, " +
+             "а не рабочий стол Archicad.";
+    }
+    if (phrase.includes("поставь") || phrase.includes("кресло") || phrase.includes("диван")) {
+      return "Объект поставлен — в демо-режиме модель не меняется, но план и ответ выглядят " +
+             "как в настоящей работе.";
+    }
+    if (phrase.includes("привет") || phrase.includes("здравствуй")) {
+      return "Привет! Я агент Archicad в демо-режиме: сервер не подключён, но чат, голос и " +
+             "телевизор уже работают.";
+    }
+    return "Принято: «" + text + "». Это демо-ответ: подключите сервер в настройках, и я " +
+           "отвечу по-настоящему.";
+  },
+  state() {
+    return {
+      server: {bridge: "демо", host: "демо", clients: 1, continuous: false, version: "demo"},
+      archicad: {running: true, instances: [{port: 19723, name: "Archicad (демо)"}]},
+      agent: {listening: true, secondsAgo: 0},
+      tv: {stream: this.stream ? {status: "demo", fps: 2} : null,
+           urls: this.tvUrl ? [this.tvUrl] : []},
+      mobile: {page: "/mobile", chat: "/mobile/chat", discovery: "/mobile/discovery"},
+    };
+  },
+  answer(text) {
+    setTimeout(() => {
+      addMessage("agent", this.reply(text));
+      speak(this.reply(text));
+    }, 650);
+  },
+};
+
+async function demoGet(url) {
+  if (url.includes("/mobile/state")) return demo.state();
+  if (url.includes("/mobile/discovery")) {
+    return {tv: null, candidates: [], urls: demo.tvUrl ? [demo.tvUrl] : [],
+            note: "демо", hint: "Демо: телевизор получает тестовую таблицу."};
+  }
+  throw new Error("демо: неизвестный запрос " + url);
+}
+
+async function demoPost(url, body) {
+  const text = (body && body.text) || "";
+  if (url.includes("/mobile/voice")) {
+    const answer = demo.reply(text);
+    setTimeout(() => { addMessage("agent", answer); speak(answer); }, 650);
+    return {text: text, spoken: answer,
+            plan: {path: "tool", name: "archicad_object_add", steps: [{tool: "archicad_object_add"}]}};
+  }
+  if (url.includes("/mobile/chat")) { demo.answer(text); return {ok: true, queued: true}; }
+  if (url.includes("/mobile/run")) return {ok: true, steps: (body.steps || []).length};
+  if (url.includes("/mobile/tv")) {
+    const action = String((body && body.action) || "");
+    if (action === "stop") {
+      demo.stream = false;
+      if (window.NativeApp && window.NativeApp.stopDemoTv) window.NativeApp.stopDemoTv();
+      $("testcard").classList.add("hidden");
+      return {action: "stop", stream: null};
+    }
+    demo.stream = true;
+    if (window.NativeApp && window.NativeApp.startDemoTv) {
+      demo.tvUrl = window.NativeApp.startDemoTv() || "";
+    }
+    showTestCard();
+    return {action: "start", stream: {status: "demo"}, urls: demo.tvUrl ? [demo.tvUrl] : []};
+  }
+  if (url.includes("/mobile/pair")) {
+    return {ok: true, path: "/tv?code=demo", note: "демо"};
+  }
+  if (url.includes("/mobile/login")) return {ok: true, required: false};
+  if (url.includes("/mobile/logout")) return {ok: true};
+  throw new Error("демо: неизвестный запрос " + url);
+}
+
+function showTestCard() {
+  $("testcardTime").textContent = new Date().toLocaleString("ru-RU");
+  $("testcardUrl").textContent = "На телевизоре: " + (demo.tvUrl || location.origin + "/demo/tv");
+  $("testcard").classList.remove("hidden");
+}
+$("testcard").onclick = () => $("testcard").classList.add("hidden");
+
+function setDemo(on) {
+  demo.on = !!on;
+  localStorage.setItem("archicad.demo", demo.on ? "1" : "0");
+  $("demoToggle").textContent = "Демо-режим: " + (demo.on ? "вкл" : "выкл");
+  $("demoToggle").classList.toggle("gold", demo.on);
+  $("demoNote").textContent = demo.on
+    ? "Сервер не нужен: чат, голос, план и телевизор работают на этом телефоне."
+    : "Демо выключено: приложение снова работает с настоящим сервером.";
+  addSystem(demo.on ? "Демо-режим включён: сервер не подключён."
+                    : "Демо-режим выключен: работает сервер.");
+  refresh();
+  if (demo.on) { if (events) { try { events.close(); } catch (error) { /* closed */ } events = null; } }
+  else { connect(); }
+}
+$("demoToggle").onclick = () => setDemo(!demo.on);
+$("demoTv").onclick = async () => {
+  if (!demo.on) setDemo(true);
+  await post("/mobile/tv", {action: "start"});
+  $("demoNote").textContent = "Тестовая таблица идёт: откройте на телевизоре " +
+    (demo.tvUrl || location.origin + "/demo/tv") + ".";
+};
+
 /* -------------------------------------------------------------------- http */
 async function get(url) {
+  if (demo.on) return demoGet(url);
   const response = await fetch(url, {cache: "no-store"});
   if (response.status === 401) { showGate(); throw new Error("нужен код доступа"); }
   if (!response.ok) throw new Error("HTTP " + response.status);
@@ -625,6 +770,7 @@ async function get(url) {
 }
 
 async function post(url, body) {
+  if (demo.on) return demoPost(url, body);
   const response = await fetch(url, {method: "POST", headers: {"Content-Type": "application/json"},
                                     body: JSON.stringify(body || {})});
   const data = await response.json().catch(() => ({}));
@@ -646,16 +792,20 @@ async function refresh() {
   try {
     const state = await get("/mobile/state");
     stateCache = state;
-    chip("chipServer", true, "мост", state.server.host || "мост");
+    const demoMode = state.server.version === "demo";
+    chip("chipServer", true, demoMode ? "демо" : "мост",
+         demoMode ? "Демо-режим: сервер не подключён" : (state.server.host || "мост"));
     chip("chipAgent", state.agent.listening,
-         state.agent.listening ? "агент слушает" : "агент",
-         state.agent.listening ? "Агент на связи: фразы уходят ему"
+         state.agent.listening ? (demoMode ? "демо" : "агент слушает") : "агент",
+         state.agent.listening ? (demoMode ? "Ответы показывает эмулятор"
+                                           : "Агент на связи: фразы уходят ему")
                                : "Агент не слушает: фраза идёт маршрутизатору");
     chip("chipArchicad", state.archicad.running, "Archicad",
          state.archicad.running ? "Archicad открыт" : "Archicad не запущен");
     chip("chipTv", !!state.tv.stream, "ТВ", state.tv.stream ? "Поток на телевизор идёт" : "Поток остановлен");
     $("serverLine").textContent = state.server.bridge || location.host;
-    $("about").textContent = "Страница /mobile · мост " + (state.server.version || "") +
+    $("about").textContent = (demoMode ? "Страница /mobile · демо, без сервера"
+                                       : "Страница /mobile · мост " + (state.server.version || "")) +
       " · страниц: " + state.server.clients;
     $("urls").innerHTML = (state.tv.urls || []).map((url) => "<li>" + escapeHtml(url) + "</li>").join("");
   } catch (error) {
@@ -912,10 +1062,16 @@ $("text").onkeydown = (event) => { if (event.key === "Enter") send($("text").val
 $("mic").onclick = () => { if (listening) { stopMicrophone(); } else { startMicrophone(null); } };
 
 setMode(mode, false);
+$("demoToggle").textContent = "Демо-режим: " + (demo.on ? "вкл" : "выкл");
+$("demoToggle").classList.toggle("gold", demo.on);
+if (demo.on) {
+  localStorage.setItem("archicad.demo", "1");
+  addSystem("Демо-режим: сервер не нужен. Скажите или напишите что-нибудь — я отвечу здесь.");
+}
 loadVoices();
 if (window.speechSynthesis) window.speechSynthesis.onvoiceschanged = loadVoices;
 refresh();
-connect();
+if (!demo.on) connect();
 setInterval(refresh, 10000);
 </script>
 </body>

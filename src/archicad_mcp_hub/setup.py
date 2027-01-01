@@ -62,7 +62,8 @@ def launch_command() -> LaunchCommand:
 
 # The bridge settings travel with the client config: a server in another country has nobody
 # at the keyboard to start the bridge by hand, so it must come up with the MCP server itself.
-BRIDGE_KEYS = ("ARCHICAD_MCP_BRIDGE", "ARCHICAD_MCP_VOICE_PORT", "ARCHICAD_MCP_PUBLIC_HOST")
+BRIDGE_KEYS = ("ARCHICAD_MCP_BRIDGE", "ARCHICAD_MCP_VOICE_PORT", "ARCHICAD_MCP_PUBLIC_HOST",
+               "ARCHICAD_MCP_BRIDGE_CERT", "ARCHICAD_MCP_BRIDGE_KEY")
 
 
 def server_env() -> dict:

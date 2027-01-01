@@ -21,6 +21,7 @@ import org.json.JSONObject
  */
 class NativeApp(private val activity: Activity) {
     private val main = Handler(Looper.getMainLooper())
+    private val demo = DemoServer()
 
     @JavascriptInterface
     fun openWifiSettings() {
@@ -44,6 +45,15 @@ class NativeApp(private val activity: Activity) {
             val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             clipboard.setPrimaryClip(ClipData.newPlainText("Archicad Hub", text))
         }
+    }
+
+    /** The television's test card, served by this phone: demo mode without a server. */
+    @JavascriptInterface
+    fun startDemoTv(): String? = demo.start()
+
+    @JavascriptInterface
+    fun stopDemoTv() {
+        main.post { demo.stop() }
     }
 
     /** The television on this Wi-Fi, as SSDP saw it: an answer for the page's «Найти телевизор». */

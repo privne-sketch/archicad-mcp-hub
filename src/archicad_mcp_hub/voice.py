@@ -76,7 +76,9 @@ def ensure_bridge() -> str:
         return _active_url
     with _lock:
         if _bridge is None or not _bridge.running:
-            _bridge = Bridge(host=host(), port=port(), lang=lang()).start()
+            _bridge = Bridge(host=host(), port=port(), lang=lang(),
+                             certfile=os.environ.get("ARCHICAD_MCP_BRIDGE_CERT", ""),
+                             keyfile=os.environ.get("ARCHICAD_MCP_BRIDGE_KEY", "")).start()
         _active_url = _bridge.url
     return _active_url
 

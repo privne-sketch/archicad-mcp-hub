@@ -39,7 +39,15 @@ echo "• ресурсы и R.java"
     --manifest "$APP/app/src/main/AndroidManifest.xml" --java "$BUILD/generated" \
     -R "$BUILD/res.zip" --auto-add-overlay --min-sdk-version "$MIN_SDK" \
     --target-sdk-version "$TARGET_SDK" --version-code "$VERSION_CODE" \
-    --version-name "$VERSION_NAME"
+    --version-name "$VERSION_NAME" -A "$APP/app/src/main/assets"
+
+echo "• страница /mobile → assets/demo.html"
+if python3 -c "import archicad_mcp_hub" 2>/dev/null; then
+    python3 -c "import pathlib, archicad_mcp_hub.mobile as m; \
+pathlib.Path('$APP/app/src/main/assets/demo.html').write_text(m.page(), encoding='utf-8')"
+else
+    echo "  (пакет не установлен — оставляю assets/demo.html из репозитория)"
+fi
 
 echo "• R.java → байткод"
 javac -source 11 -target 11 -d "$BUILD/rclasses" \

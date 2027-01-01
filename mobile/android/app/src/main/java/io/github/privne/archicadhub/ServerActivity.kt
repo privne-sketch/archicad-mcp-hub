@@ -51,8 +51,14 @@ class ServerActivity : Activity() {
         tvList = label("")
         root.addView(tvList)
         root.addView(button("Сохранить и открыть") { save() })
+        root.addView(button("Демо без сервера") { demo() })
 
         setContentView(ScrollView(this).apply { addView(root) })
+    }
+
+    /** Open the application without a computer: the bundled page answers everything itself. */
+    private fun demo() {
+        startActivity(Intent(this, MainActivity::class.java).putExtra("demo", true))
     }
 
     private fun server(): Server? = Server.parse(address.text.toString())

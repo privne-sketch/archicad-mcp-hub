@@ -1,0 +1,804 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#07080a">
+<title>Archicad · агент</title>
+<style>
+  @font-face { font-family: "Play"; font-weight: 400; font-style: normal;
+               src: url(data:font/woff2;base64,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) format("woff2"); }
+  @font-face { font-family: "Play"; font-weight: 700; font-style: normal;
+               src: url(data:font/woff2;base64,d09GMgABAAAAAC10AA4AAAAAf0AAAC0bAAIZ2wAAAAAAAAAAAAAAAAAAAAAAAAAAGoEyGyAckTwGYACCZBEICoHLfIGYEgE2AiQDiiQLhRgABCAFiSIHIBvLYUVGho0DABTOeSWignTE5P9DcuNqVB6olCobhpFQrugGppDhRhwSDWxu9OAdb+QPB1EthMzDWYjIW752ScujPc2DWz1MpXNUH6GxT3J5+n4/0LN7XwnREktAtAFdklEVipQhhyjrOnGd/uF5t/U+ogKiogIKfIaMqYiTpYnKcCLoxj3TnKvU6rzQltm8vLJlw+a48prTa6jdWF3T8hqTOk1epXRDklMip/EDcGBbf/zbi2BZIQLDMD8FwOVa7k+VSYmeiFwOiLSrtvX/U9/23oz+hntHDuV2kdNTdDTFSKP/x4uOLRsZXEKupFYDXci5yhs6otBhVRFzBRvgZivVSWTQLYJ+1aXU+efo3H44gj3Zg61CbISNFRTJZ4v+e5uV6f/9Z/ju7H9A0aiuZORwVkNGzlzOHDpq/d/q7te/W9QL6m5rQWsYONBojjQ6EkyLZueQJjQAaeYINLt7ZooYU+bQMaReh0Chk9Chc6AM89xRaBNtpUeGBT5ZBvw2XS5/rjcauVYR6YmQ0iBLCFFv3ufznZ/ruHOuGmosIYQanvPj04ML4GCPU0UBHbElhaApBEchRAohUwgsC0rHoGxcEINCfCjEj0JkFFJCIeU3DqlUC9JIIW0U0kkhvRSyjEIGbhyywmqQdRSyiUJ+oJAxDG03cCAYDXTzrcsjoCABtm8Hpc1+23MRcpz8dIMh6b2fr6LFF+uVLEsBGjfA+axueGiEgOGm3hGBpJv2au/Mu3r3ZOE9pXtX3rNfiHrqUQdf+VJAsoRly449HAeOnOARENumIVb5TutOVCe6E/Mi2nB+MkuyYNnTXtU5MPRMKc/C8DPlqgybnqvCGn40hRj2vlJBSnAoR06Qc2SSXM+7+1qNbMDj1+1seP56FaXAr28UjX/h7XMK794uUhiYf7uM1FKg+u2sJ2T1HyPEU1hCWsLxnW475WJ+DDAQ+D0hYhtzROZlwmVPrAmCWBELgiSWxBk7iSorDUSRgrQnaEIgZIIimAtzROUfU7/r7a8X7de+G4QFbmj7/Dte0zhH5vG8WRikyzqzT1Ve33eHcDqgdd9dIJo/qBBOSRVFL5qBUYxYcRIlSWaSIlW6DJmyZMuRK0++AoW9tiw+++/wPfc98NAjjz0x5RdPHXbEUcccd8JJp5x2xh/+9Je//eNfr/zntTdxjzje8YtHJPGMV3ziG01CooZgB8EecAQKO1QsJBwcDALuXHmQ4zrsDE/3PKX01meaOMZJdEghMQYOLCbM8MQmIIGSWQACBQoSOBJSE5KQWUAtXKpy7cy2OmTSY3/7CqFIJAscXHEQEigg8CVCKJYG5ZmzvvjDW/eCAlegPHfOV396537Q4CqUF877Bv7y3oNgwDUo0y4EgH988DA24DqUGT8FAv+Y8yhYcAPKrItBgH999Di24CaUly7FArzyyZPYgVtQfjUZJPjPvKnYg9tQfvNzLMFr//slOHeg/O5yrMAbnz2Ng7sQsYakII4gODA2Lh6x3fYYt9c++x0w4aBDYbACFAabBaDwxCB4EOAkEIiwVpBrasjIDr5NDOuYbN4IRPkg9uKxA14ldwbA0ffeNwynm+VPr2/77ZhsYqYimucDvEonr4t1XTeMEDn+8AYocAeqB+J6UOv7abT4q4BrQ6cfhCOGZM7C58eRCWJBZlRVb8++mKbJ3LcO1PWhMecuQovzJ/78fvRLeYt8mEfawwsVFISGMJANhIVsITvIHsLFYS42lT5wxgopgM8cQpljhEN4M/lhhEEw04iwVsLq3ark+7sYL4HdABqMN3UBOSzThEp4RECERETcar2MRy6vBIuMSciLQrBQenG0fKZ8ASy4olqQ381V4G4sQbvxBM8SUEKgYsth0ZyUTUt5dFQglAqF1Xubn2gZ67XgQPxY+C3EgzHxqQby2ELyASF/CBH+hiOE0OW6XV8fCDAbCldcdc11N9x0y2133IWAwMU1ci00tKDNB4Ev121jM1mn6OERsISD5DLZKVL8UxbwHwJiBzmvK7G33nnvgzkffTLvf58hG90TLIG+2yTAXfkLzGO8wgTY3+eddwD7H88vFzZxPYNoMbZhYJ3suQqPLH+3D3A6SAlwgKOdgBBFxlB4LQYkIlZgeU9RiWSSoUipRq12Ouz4gpCExVluy3dpVvQyno5nMBlcV+K3b8AZOCQUgkRJkaVYmaa+rXCLuLjLffktrRrslM8OYDuzZTUcd+j0RdgtzcL/Kj+nfE4FQCU+p6HwBgB+//eNyB0+JwrA3QDuATwEeMSnuG+PH4u+dj4nJ4Qasru/5kILN7w4RhbnCEMJI8TQo4w8isBZEHacwklw3Pk9V0AYZlRhxV+XTt16LNFrsa1+MOpH243ZZoeddkUQPgi0fbMHyF0A3QPkJ+C0DwE49wwAfA5kxd3YAiOO8RVDlFoIFArCCDXHMz5sM0T/kFDk1bNgUeDZMZGAXsszNnfmNJraHkNaXqUTKau3GELtWYcoVoVKKcZ/BizKF2L7LE+zOXQYDDW0MH7Zr9KvjRG5NITpuKVFfWrGVC+SKQtmYgR7IUvqffHJY1acWRWPIwe2UmEeS1o1qaBdpZrUgHOkaOOhXodSdp/8bVrr5nEGUWvj5zPr7Zo612eSL+SQGmjrlgg5pMSjmM1/tZWlYxdboUs9qdYeazjZIFQ3nqrsCp1Q4ybelsghC1RQcr+gr73MCjvDpWaWLBIEDkJYNs5jHtcpG6OCLlg/kYuXdeAmMXeA1OrGrXixJKtBdhehNzfzt7p5vfDx6M3x9LpsYOb04tKzuDzS3oSd73P7H+vSKEXrdKBv7/IalyTkbJoCfepTim6L13a/MhsDiuTGva9n5hQws0guUutMgxnwn4+ghJSUI3RlbybpKV/L1DyDEh6t17rOk5wFugQGwa5cgQRdm8JnjPanIQhZpvgGMfOSfa34da2NmrH9QDKCDw4BHADtUDKDB1ICOQPSX2xqkmrvlLviMKW0OPlRi8cxoHZw9UGh6ntEM7y2kFF6A0FpLjx5NLllBjsFtXRGHmqJM9ZJXW6GGFntZewCPCcnQUxyGXtOosIKvY09QsZVA582/LKS5ci6trlesa2/tftN/SJ1JwYpvb+TJUEklqQVBDHVGe21YlwJtWeXzmAjGF5eoMjxJkMyyiXWqlYRLZxAKRh8S5XJTCwAHWLPhOHIMQBdF4hRDnqzKNonBZoFz7DmFvfsSY701X5BccUisFqi9MUXzSC0TtdlN5e18bsP9apqQ+1tITgYIMNNuLXQp7EAJ2wfjRwxikE4BrtPCOqSWdA81NJbzm4cJTplm4bAMaD8IPq604qxlVTl0JtH8UVaXjStxVIYKS6iW4wua8bWpwfkxAbbzLMtJ2XACbesvxElxtWSiVBywAZAkG0BKDDGJdB4OKI+HSnAQclB7aZYYl1m7OaM5t4+avkS5lKpwtaIyKxmo0DoVkcWU1t6x50VvmIWzNxxoC9RHXHfQL9UUJLyw0iLKZnVegcoPlWbKhWdodwR/LrU9CUH5qqFoSJNTl1MSkupxMkM2Zk6IHIi6+JIuc80sn2ih9o0DX80kNs8bVFNpwKyfeLGTi7AwkUTcLKZPl1HFp1ugE4+I94QwTrFTvE+WG0Yl+bBQoEL4dfAjWPjp0zCcskUCqS7CKKkBwE4fk7LBgn/l2Gnk9AvGOu24TXiwFLVF8o+X6AQLun78ugRmktFcUbSrOHOXoFuy7+22DIEyloWWK6stXpOQwv53+DFl1ugtsq/kTW50dL9I8El7muvupumim/91UnlY7+K7GEhDsTn7efgWFt8IBhvrPJRcaPY7zOFiVGyacnJU51xG9nU4sF+sil9zB3TuHjZgwPFfWJapOIwtIniTCTMeaG9kEdXvFHD5JlRZOCET3I0LqTyopcwXAu/FHelQCvKIBBuXGQ+rqIoAlPCvvGFXwQGm6CQ+BgwbHtCPDpr2mMA1tw0smav6VxcpkCJZdYA/By2sMITIIdqK7kPXNWlW/cgUeH28KkIqcdlndwN/ptCKrttr60Uu43SmidnYS5XR4IscY5J4+EdSwg4UijHXqMDZnwdoS77GqiGjK0qYIlDXxIGXPny4FqaA7NGro6TzQ+elK8DiEh5ys2TMdLYPoRZVhOA3u7Mjx/b2Qe7D5CnYO60MUb7BzQMJ8hGzTReCMCXKHQRbMyCtC0RV6bFiRpdDUJgfuz0NQiJNxmRVIaw5PRVSPPMLpDbv7WQ7gKRn60Or6lvoDdTGyYWrySRpUnpXTP9804+S/bkUL7oCk2zqSHgWDMsZmFr1hlarbx8NBYDKaNjv/kK1GixsVtwU3uTcHdDSh04dsMMYdLDAjZTOgJV41jf38bXMywcVxaLalFhgkAjrVJ8YmLFJSO3uq3Gth6ilEQgR1APDRBVGaNWTteCJlJMNl8447ildMklqa4ynlp3C2EwY8KwAt+nNzY3kFbPNB5SZq5b1hJirOHwbe3UatEwv9KZ7lMl0yipRXxpWOzfP69JFzSsluHTwOlX3ZSMwrme6HoOQx3S1NXSKRxF617+cuWJurdUPVUxXJDOAHxMReZQgju+7I2c44vInC+C2Iib8VezHmu5kDipmY1L+d0MRWpOhrQWAReEDx/wLO4g2t0WOmKmf+dZPMp7RSjQQRh1dHxWWSvyFzX2taWXL1ZyFuKs6IApB02oUERWejZ5lg17Ij1WARabSH5W89y+r2E5bZl9WcuqgKiuDdduD9p6OIgyyvbufFTYZR/kLCIAX+Qq7dGgqNo8UqbxTIqfMXzk5M7S8McTxAJH6bX1NaTVrxaC2WIJIoAYZ7CC6uJ+D9/SYOfNGxU/zXlpRsN5LKUxhSu+smVSti1joSJb5LCpOro2BVY1KBgxTkhLGknFjpGMMHS41mtghnDt/2D+cKXtezSPyYLPdnCVBpCLG3nosieGdHfoyNLGbY/jYg+r4Ks3ToVZGeiqlYlv1i3WtItH+t1oNgQ+QdzAEbjMq/GDewwEJbaVOR7AiaQCH8ZBwHO3MNrJRF+PQi0ZYWh1gwtDi99OwlmOGfYAfUWH82tHwBsbJw+5uqb1UC1tGz+1cmmRsAyMGkR79XtCMKkTs0+vL9eLsqfit5Ncg4Xj4Py3V/3uZ7fdae1z3CNH4cUjhqG66o51nwCcbOMwtmFHM0j7gbi8Ty/SxXBc7zi9YjCzSf/wsLJn3WDaN3zIVMNe7KXo/gEooIGi9JNPDKojzmtxDO4HsOB22hqj8mqUkfuKw0r5NoV9wTf3puToskzFgQOCAjqq43w49qjzg0rCqXAaNmk0Juzag/txmnKLxKZnki0nLU4DgjHF8Zzz3dCB5/gFPu7g6/7wRlyPbPMsvniUZngPLRGXzuDEPuIesUsCxRBy337z4TjmfwnA7VRp7xjoZyDsfobiboFmpXbUI4ijNK8aRzCPzdxRj/Y82vPZqrm/0sa49NrZ/+jCpiMbo4i066k/Z3BrvCUgMvDcMK4yKsQ1f7JqDUAdUlVcYwBmSBCtxOcKzhzzxE9Txk5YsP4dA+YUPz2/M1xvUKNss0MZipLe0/06VfqaV9/yt6bkMp2+3UqRHIEwDfTdIs+4Fa4oelDu++n7Bb0IEC0/PHzvX6WrAZQxZUdRV5ydWRpwA8Bxuhp9IUPrBeXggPso9JnpVmyKAkzRhOYZjyJ8dd9IEDO5jaCRLBVFAjKtz+tRKCdFql+muLyCJIk/G4IqXuyP2wsQdS7IKK7gApofchPqVbPNF9RuIybc22QzvroB7rqs3QLkPzz1EuHtumPJwqNpEOR6QOQevh47utTVDf9qmMfQhS4u5Dk5ls5c1Ej4LmKe4/HQuxfp19TuibjiH67lLuJdDjlWr0m10+zotphRGzG3RXkXJeM9vtYXYIGD6f7MypLFfVz8e8rwz/VaCjBmBi44PpsEfd9wNjqLbJ9f3c0sJt/9/DQNYqgNB57hI8DqhJeinY46HqaAm8jo8d+2ItgFsxGuX37jg+HTmoWum5IMegxjquw9XL5DE3krw1/ACfOvG5cl6M6XuDRiM+8b+Ehjt/zx2uDSH2/IKvwNW74R39GEMM5i6dRxPly5rbp597LxuQ3/5gwfBQXpD2kjm6/H+FpW+NI0I/3aumZe4iutW4rxXz6R/0ASpfQMkp+rC0I/L/rv3tTvX5f3bP/53EdleL2j8S3yfl8Eml7rtFzysK+BMj5pGfs7Kze6Jajbzqqdo7xMZjgfCuMXri13kH+i+rCjPLp3Axlabd3/5JBXsIR6wT2qnVBTTUnidCW+kuKTNmua4dpiQgHQ9OKrupgB8ZGocLmhi1FDsC1XqTA3mDbiULahbmdPq1cVsSu9Kry2pVV8oreTTxVpG/0r/LEjIBgdj153ZQ3O0d3Ok6cnvkuibvX27m/B11ZThsayLSUmXqpn6+ri/G9Gh2HnIKDpHUHikSN9I0Q8cWQnR9sB4tHB6Cot1ida98vIw/yyuIV1S2xMfCM5/N4dZzpV9lByYMWT/MRl82D/4L2CpxtvrL9xq2/5c4sfnrVsf4Z8PlDI2iA/dnxpn/iRx9lzS4EP2mQLgpQGBSwRRhBuJ5JimDxxiNXwlwchcT6wnyzKKZlVySy/UFvbTqKKw7h6fRjHg0r6fnHtBVeg6UVmlJO8VIomlZ+ulpqXcGfka0AAzCpkNBQFZ01d4JNx35DR5bvKezbd3fSn9xV2Z/WC8Cq5QRWMOo6ZGPsa+m1klSdtForZO3wWT4Bj6F6HujHSgs4QISNIEnl/hyR+efSwoRG7aJWDPHrXNZrYO0FfkWOMEy2K4S/KxKnBE9JkhajiEnkEhKBPPBh54Nau1WS6BYc7QQZ9G3ZbIX/PZ/hV72lg3bul5ZFpf8WSR9WPNtzoHW6633Z/GHwMnw2Y6H/Q92BCvrivwg8Ovhx6OQHeWPzZva/3y5Iv+//utBoBvHTjsdAKlPvnRlKlC+hGB7uQVUEKOEgFy7e60m2vuC8osUnVo4vTcimikKCoATfslavGXBPz1jaZn116LvPIMNN17SUOeIgu5rjrg3Bm1BmNS3hgpJMv5654Y3ZNbI+b6fgX2gHXqbUSwe4v8AHaPztFwBK9/+3brtiOmM3BT8Z3JBIOZ/rKTA6Z+c7SPPX+qAq/XEKmCRcGfkAbXeia8JMGU1C+pJhMsjOfWC6FL6780Tfe9Giecp6E2SkSN16mH4WvpvABaf2elEXGxupifXqtwk14QB+ajE9LcsxT8bQuBWJfipuzFuT2pZhSwpTcYANZzdFZm+aInEMMY4+pp98Mlj9ZnJ2GNYZ/k61J5GKJLpacLjsZwtTFUQ0+B0cPw9LlXwuWmQai3HZiSOcp8488+SlX4aP0y41iEHjc7GSrXpoWHhyaY46Bd8yzRA2PqTFmEGI215rl5tnLmEFGYNnnQ96HDIkdl7yPhzW7x2YGFgLOoyOjeQknzKvtN9zZtu32QdwoCNkrueTxgfnyNQucMStt1R1qDXPioNpVGxgC7/TKMUczGsdcBYIdjOjT8MD+3ytx6n4GdcP9bmTDFDU+oRrMYB69EiWfePHcY0BC1VWr1ESEkS7ORSt+ejPjNeAOh2RL1HjEbSHfNGJDOczfqFBs5B+m2IwIQOBMv+RGBCnC1B9dqCAqgR4ROtcJmRkMnUv/oHUzl/thHwm8EjS6sjENX51PKQg0WA9PTeYVSAVW5gCGWuYMCXtCKG64TDu++wAJnFka75yyk+rT4LVg1I1lBj+iK+2y+vF+4n0uNNKEIDAq1l+pDKzzaZA0odLW2eCVzh9dyLZmkmr/ogDWoD7gleO0AGDRhN4jHjtPcL9km7KXmZf1mHpmWftpLLu4lFkm6EcrpSv6rTPaPPu90l69FMyuK9Ln6Qf3zQwB65mVyekZ6QM56fHp362fGcrQpmmHwKW5A3+Npfdn9I9N/HVqbqxodeHqMTBpcebZxtL47PjVqANDgBf11u/PjK16cZr5jAlXKHbCSaaPaSseX73J1LRwj6ZReVrzGLfveP84z6FTMTP8+Rz23IsZU3kGFrqr2meW59ExDX2n5dWas43ld+czsMphTGefKRXPft9JVOxmC6dSlNqNS6Xydj6Jr3Yq5nVOrdcB7WTWx9NN++VScoZXVSh+6T9pd2aGns2sYyc/YCUP5h/S7FTvBOoZbFCUnQMYZDhwV/6BLJwRUIOzAiqdnnEVQgxshdujiRdF5BivBi5bSnGEC5MCExcBHPqck8WF7M0xm8UMrdkQ7eTAkMelOBQXOMdWGtaENsbmEopMuHygngHB0dZkctL3G7wb99pDvyRzZA3v1LFep4LsQyIlQD0zbqLmfDZ9ruaZjpbgslfveTOgou/Vr1W7enksLYvjV2fjQozthOJqSiqnOvGGtCdpiKyOj0y+BhUTakaXMh9/dtw8a7787LIZydFqoMldfZu52jC8bIce+WPmXAD3imuUOSBEGJZA07VeYrXVial9Pz95YD1etqgfbVrXk5FKXWrSfK0nZ5eEW/aElXSEWYZ3FbK2/a4KWjIr3kXDwpcAS/RaJLE6q5k3IGHpzldGE71W0Dwmkoc1jkzvAV6zsZqI7AtpMWn3Rba2Ru7TtgL1zOOsEpK9ghXiEVJFLvNbar4760nzZNjQ3N28g0aBFc2X9LsQ0ZlPdezfKr39D8yMjDTdWzfMaRUFjGYZdS3J2u2YbH/FvFQ6wntPH+kLleW283t6dvvvMb9Bx3vDlIM+Ce1LzU2rfD7AjniYFXsdAS1+LfLm50fz3rbY2cllBUt1Qv0jw5woDwi2Z04LwcW+HaaXprF+M8CiD8+LDt+alniZPdmzG4WCgbtsT7OXQhCdZQyz9Qaz61bol+sHH80MAfTMypz0ovSBsvSM9O+2zQwVaQu0Q+DW3Mm/xgr7i/rHTv01OTdWvbpq9Rh4dPCG+0jjpcZLm28Kj5oBL9RWhTSdC7NV4U23QeSqNndhlXsMHfuRWGYhDrcQBnq7/xhDHPiT22vutPfxcr7m4nKZXKP7GPwRfL8qTndToQuY1sXBcK7u1gKd4qYujvrE3ymLsIBG1ROynPxpTeHNK9iufPl6rcJzMMtUgu+X5g9bffi3XGlgetJ9lQljW5nvQ5refRUE8giwK7cTiCnbhtc+JGdYLVs9unrZWeTuvYYvqoxEpe26O/PBARRE+dTTpnO7i8dvdjAs1lowOm6Gb4+7m849nSpHUIID5qvu7C46VXS3lU1dS2W33i0qOrUbdKPzCbUa+2Ssb+QGZiD9bHBHRYfb8Q9Eb/rbwNhFcE0DsaS1QqYtpDYesjCRdEVRiyO73gtPOB8f6Rs573xuc3NBwM3wtWF8fOm5z/rLofFvGpr8L1zyCEi09qtsjLH3SnIZ2935sG+EMm46GvxzsSbsvThxqip6yvn3jVCQlJEUR9tQ/BABtKEFVeolTnDxk6n5Gz9s0SDbNev/RNF1WUHJwDe8bNCUviF3ZWpJ7HBs8aq0nA3+uthFfHX8MGTpvo69l/mj21mwjbmXvc49fJuxVcfmot0qYirj8i2G5yTPucJoUhc5NYz7/OvNokxTRsiZVsvk4FGuUn4O01cKFqv6zqlNjvqvPrMSp1IoG11N0mSfBI9JlypyzkNlVTrMKxuwpBYnuqZikstOUOzJV4lbz2hFdxT9E1q96GJCbTOs2ZyUbFNhE8k9cESsbYZrGomJuQ1kdVwcVczTvhtuIAYBAnqfoSS3kzjSN4LsDKs9rK9tPGishvMOJDSHlofTxFSxhhulV3M8qO6RdB04+f9vz5Qd4dULOul9I/+lrn61fzThfIfPDnaAsFm6tXpnvI/OdZbFJVxJli3MDNTh4b4ssnvz0l7qLjWT4ukHPU70TY+JE1ETo4J1vJgifra7qe00o5mzN03kvmmWVUd/Pi4EgTPY6GhSu8iBO/oHsvBAyGrH5iGbl3yXgHViKbUFEVcDSLBjuOmwyFg38q0/K/NGtxk4ZVDx+ZRldWH13RG/1i9WLO5JnhaV2+ZRVxzabrVRf0RetekXc/nODSLcpWWXcKINpJuTF1klrz6yJX39/6+ol5ddpr76H2+5LaAGnYzL3BWGYnvM+RHx1AuK7JRs8W8UNP58KI+jwqRmZjmY4uKd7NyFNOdDlmtuMgS+EaXOyYnQEv6nlOZZs+aU2lzy6r2Ak61bumfN2WedBe1HthevJ32BL5rB3L3SfbacX1x62sKaZs1LKrDrfMcSAwKGtuJYTVRz1N7ZbpnVImlBpdRK1k7JPXb42BKJD1crSXpqvTdrXrJviTldeuYOdG3KvJ25qducUrTnZx1T7KSLjF6qD4ouI8WBm8tuxoFATozrl0brIstfNGIml4FsYM9iDrKd7LyO05zYg0wW/b+gdGXr0u45adoTNKHhZ7/bSWu7QRdVjjO2L+Pxm997mSVrl5jNHv53yDHqYT+HmT0D7gzOfqhNXootsrxsgk4h1yxU1l/7ycQ3HXahEH/VsWVLuZmn1wunsLRXXjqBq5RrSxV1lz7FGDXyZsjrj+1KdKT1ZGaJFs2RP+TxL6ZcpIovSNkq9PpMk0OWLslREWnYHBEWluugAQ/Q+S6BkeHsjMvmWfOxDJu4UEO2kyYsn6Qy6AcMushsR63UVMo7zG+TStv4h3mlMjB6pEcq89GlysusZ817ZC279+Sg26J8Jigs6ikBeIeuQZGGbr+QSMUUTSwjCI8wMtzj0IrBFy88pWJYEyNRE17sF4jSFCeZEcyTCqEo/ORfDuEiYPlqb1bT1bbaPjOQD/opo98ZGIwaciy9b4dcU+lSnoMvq63SxZm8/cPfnPvXdSfNVVY2CSbQPXaL3rNwhH05t+mKK7wIj7za3Fq9PJDwoY8vr7UpXIKSNZZKdSVU/o+JtODi2IW6JqDpdKvGmEfXa4u0Xd1/O+1xBBfRfZiGJmKg1IWSRfETTGYMV6K68xV5U77sXt5UxYJgh2lPGLxF1/xBrr51RyyWMMIHDWFEppEu6kWXLLZXSBqucqJK/N48mPv7xG5BkpiijvFUEV7vF7hnCkbY6S4TOoFpiLk7TASyicqqqdyP7C1gE7o2MLqSMXcU6RRIT9PmBzU15Qdp0+iBTsijc4xK4/XrraIlfDiCyndz41MjyLafxUJ+0SVyEtUW6y8vpCeRLxWJwBF0NrqwzVbq/ctLQUCp35sHv305sZvPRE+sZNYbI90j9w9M98gvMa8+YXFZ+hrmGE8s5B9j5IysStP1Nb48udx/YX987awZwIm+yrD/Xq0VtTg7+6T49rrkduETF+ZoEmzd/EOgat5ff32xszLYPbl5vPtLsZ+wDFM72qrN165YPPdl/DPYtQeP+R9/IOgLnaomch/jdne6reOvtpE1sfE1h1YO0rdShX9fnjKeYXFf9sWHb+WcXjv2gQXr/iLuJU5RqZ/9vw//p4I11eWy1N6otPo6sIORcfVzHcbRlkuQkvJwMZFYtTHKzVfI6WlY2+xgecEgB/mr/FCZN5PuTbnTUhyZjt6JEYlsEmzXNQTz46z1K2L84sOYHr4ug2aut2+kezw4rz8Rueu3ll9FepG63NwQXw9q1iRaJ2fimD5ECYG19A4cM+rlLUgP7XDWkfw+PXwctMIRrFwz18AJ3URPhf9wN55hUg5IGMZsG5azT5kDxY8L+ahzFmbCIpnN4xNZKwj4UGSkg4ddTjZVpHZIRRLAzRVnYzXq9d7dIG+NUeAlYxE96WKxmp+QoOaLxdTYousOMu9ofjLrLyIb+wnPJn6vNXgLGifC1gxR4KEerAiHpoLCNYeijCgxuTaL4CjlOLDVMQuryCKpfmcWdIbJe9nAjtigMvqmSu/q7COcCASLCHsv7KIcGN6uc/OrruC6jblD0e9WHr5k1DtDK0e+Ycz/GHOfWx3D0bcXLHqzeT8lUmlobnZdrzn+fZHuXYFKosg5YFOmjF3ewl4fZ4zNufPWzGGlOSIcYSvaJu6mCJGbcpy3ibk73A28Tq7nLxwK8nOXEpgoFoUwgml6e+5JvO1DV/lyYn/162qpbvn/9lbL0kj23PVelLTOiIJvR9+Aizv68++PhIXUqlO5s+hOeGTP6Fl2W51ccuJx+Ba3NVgaOmSElqNtuUsV3M0eK8uxsDxFRjA66CV8HuQ80sLRxIaOGyHm2MMsNN2+Y4VBmN1jUO53JC608Vpv3pLfMcLNEIOhBru2kW2+r85gx95VuYTzzekXRxUyB3t379XS41+KBQ3lskBRY5NrbyQuG/9WwvG+ue0qsd98rnMS8DS5VHwgjbK1edqU7jNHth6OqPHCz0aRjy2FJZwkDeej9PnKkL982Dy8GHtXYOGZIlA2RF+6/ioL2z064JICwe3cFsDt+7baFHli9RawEV2zQM9gvAevLFttrqqlhW2tLQq8ZzAM15D3NJKfyN2Zel1F4d3Ci2QU4WUjz58CU1Hki4UigC0cw/2EExC3+SqMrWpxILrmVmcYOwI9vtcW0FdHxlU4u+YUijAVxejyXCE9p9Q5PD5J4ZcuTQdoc2LISCLwvCPZzomCOIkkzttbEhsr8Y7MjY/y9ozyPb2A58xI/8hNzgaqvjVpnwqTuC/27WUWUPaOC68mQ6fPf8WZhOh8QkGzYRn7UMIpVLnDxxny8AWN0f3cBplAReNX7QkFQWmF2GsOTLznPOyA92YJPGCBwF+8xrmsyT7de/bSQ//tO1wzYbCZgP6J6t67ov2Swb2187UnP9XN1wH1qTJC2+4Ga2aUQG9BrfJQ3iEwffL/9hUUne8pQctalnOqM2tti6Dfl6Jb0f4/syDRn8ykDSygXUdepwaepzHJ/okFwCm/hp4PpO5OWzDweJmUypCSfjrjp0pCKilueZDzzCqx7r+6RCuAzs+3ucEKaGRPFgaeCc7sbbp68WrzxT7QrLNyrPdm5colLHzSebgP8GKn86aBNpbJcV68T6UPZVvmnG5NOZ3ira07XXBAl+Vh5JRhqbI/60D/UJ/oHzS3Gsi8n58/89YUnApP3WJyMxqbyO8U4aBJfmIsWFVhBT2bIsRRjEtE+L+iWBwmYcSq30c4YgWU0+NCrvHbiQjZvrlvc0P7jjUb2rc2gOVRG9bEekP2qmze3jfcAA5eYzzpk61Zs9/empWt5/NsKPPV0FyBMgJrb2lgM0qMFf1rPZY3diDvwI68HRN5QHPzSN6RHB4HmoeaLLex4vCaSusADUKIirMvDQjRpMZxdLCW6mxMywtIpGupOpgqLI0GbKdYuYGhdZR41DE8vzx5mr2CSM9JqHu0ejWrzqP2qezvF0EdZEplzEGHdbSu0sb/51NloGGvN9fu/OpIrNomWJZn275PEy17G9tB59zRv9P739nivdDzjtZJrQ5y6vAesEMTib/b/1H+moN4yV01854qKJ0O3u0cNU4MRj0ja/PgQlp9AUwprKdWuRjZFDCB7lSFNBg6eM9ecKNlObLUBQW4HBNeI6fziP23fl3ZvVnmy67DuGWkSnzywzh1WRlXT16zITdSW1uDQYFZvl4OpEam3mGVb5m8Xu+o0UU5FcrK/A5F4YKlrgX/ivO/wfKOzCQMXM74HMoXhP7NKIcxSdztTTGpMSBi23H5dLbPMe9j2eL+mMTRtDhNMynzOIUtqc1tjIxHZyXZKaR5BXYOObd3NjdO7v61QT82pMd4XDvjw+mfWw1PmQrTX7ea7bRRktWRS4Byb+Lct+Dp0vEd4/+N6Rs/bq1N/mo8G87fG9tAnngH+ZbIPDUtGoKffye4MpH856Ggx7ZbqPpqL2Ecz5/ZbFZ4y5g+kwDOxAFMdEEBglTuFlojWUTD2+aVxZqs8LRlR7LSC2sIS9DOyDPynLwg02SGzJKX5FfyG/mdfCFfpW/9AQQiCGJBkMQSW/H71N3D3bwAOPOat2v7eK7dgiz3bbfTAr1u4uPz3zMlZNuHSjvISy2bbwg7FdCzup9a2c38i7TNJzOthEAOTz0K4B5MELfPiQKgAI/WgNYLeo0pkEoYh+/FeMgnixwvnhQbKLMDhHEIrn0oGuJyE8TYQlEAFCCtBrReoedQGygVcIB4jfGQD4scuVNLn/CTt6Nourb334uytnB2ytc/LybPL+/vce0/9htjH/KCQawfGoryX7fEPjd2INTpQXYrym1BAtCPINpE23iyXpRW9hHO5tDDRPiYOMmpO/KmOvZMQ29fwcM+qCaYlXhk5ek4jYXvcequAeYHqI7CtFtdfC5+ffCaTZVpXs1k5JFJN0wZnr26KmQt7eq4PV5TuIb6MlNKxU3UMIOyWGtPlhfUFrhlNYxM/ldgroWqLAdE6QJwvkRiJkn/iXv2QfeuZWi+d07CUdScL3va3Nv6zk7z1jmPrbXbfGNoSuTVJQBXgDMgLYeW26EdhTYFdsFXY76s9YxToj+Q+x2vyDM25TO41RW1C+N8PTBPwTSKsW4jDT90dU5SOCpUzHGBDdZPs4/Lzh2WVaB1ivaIB7z/uKXOh2iSJxTPMc3MhBgr4Ivo8OvJe592PnLP4nOtwDeAn/ZAPNrMeyPwCCG2P19DlYNUzcmbHijzRsIy78AQqiP2nsjG7C/SSsGG482sV2Bz5uERefO8cOVLiJtJNSpmEpgzsBZ+sNPyN3g0ORS+qWrehOOxAntgMg7AUsw3hCXTfKmSiV4ATini28fCsMUAVrncc58tdzoXK41IjIWYgokYZdEojMN4g6z9UmUtWpkYtf72pQq4QoBQHvd82P4PDg9bg5Jxg6WyOJjXpfAl/1TmjPpN27fm4+mccfzeKx9dak5xyzhMALgyz0jP9wXgqHF4/GH400vWAT/HhQSAWzisLVyf0KUdigP4LJIbwCSVdgrMlfgZuqVplzQ9p50CMUwb5fGHSAhbLUW+kTZtu3oSccaJrN/zChoUrm20iYenn/8p/nMJH/j/iW/++Dz6GvSVBwG5Sz1rCSx/o2Io9xBbiiMtNAA5FiiDEFSIGNFJC1rghxtEcow+aCk4mWBVU2WDKKGZCKIl5HPQhrgxQSy3tgdtw+iuV5cdn5nXGKiab/AsZ6EP8hPls7kPfvSNz1UFm86U7gIRwDlhcJyt5BzfYtBImJXT0r/kFOodNIQkBqZu1OUVpklV/pSgLg+cFvs1UwRHAJUVY1PMsrPGU0C72LuV073/UOqqspqDDuQoZj2Wnjp9NZpJ5dM5R6Chx5e9G2nM2O9UJbuRONv2TN5wHRILXwHLYsCWjsp1WgoEcPAo0uVPJV9xVDSpWIrbsAavBkinx5NCnqd5pXaVriMupbH3yXUGWhUyH3EhnSu2paEu31DJayGOLtWb+OEQYcZzsQ0TsSKmBW1WeWXAdibVH3+tFOzObCnFRq1eEa9fiuCfkjhJzksjc2W1VUMOdljwPgBx1dOvt8DaXm9XCsvXEt54JgnD0yxPhCn36T6tGmxmM1622Q+7+7cF8wA=) format("woff2"); }
+  :root {
+    --bg: #07080a; --panel: #0d0f13; --panel-2: #12151b; --line: #1f242d;
+    --gold: #d4af37; --gold-2: #f0d78c; --gold-dim: rgba(212, 175, 55, .26);
+    --text: #e9e6df; --muted: #8b8f98; --ok: #6ee7a8; --bad: #e06060;
+    --font: "Play", "Segoe UI", Roboto, system-ui, sans-serif;
+    --mono: "JetBrains Mono", "SF Mono", "Roboto Mono", ui-monospace, monospace;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; display: flex; flex-direction: column;
+    background:
+      repeating-linear-gradient(0deg, rgba(255, 255, 255, .012) 0 1px, transparent 1px 3px),
+      radial-gradient(120% 55% at 50% 0%, rgba(212, 175, 55, .13), transparent 62%),
+      var(--bg);
+    color: var(--text); font: 16px/1.5 var(--font);
+    padding: calc(10px + env(safe-area-inset-top)) 14px
+             calc(10px + env(safe-area-inset-bottom));
+  }
+  header { display: flex; align-items: center; justify-content: space-between;
+           padding-bottom: 10px; border-bottom: 1px solid var(--gold-dim); }
+  .brand { font-weight: 700; font-size: 17px; letter-spacing: .22em; text-transform: uppercase; }
+  .brand .mark { display: inline-block; width: 26px; height: 26px; line-height: 24px;
+                 text-align: center; border: 1px solid var(--gold); color: var(--gold);
+                 border-radius: 6px; margin-right: 10px; letter-spacing: 0; }
+  .brand .thin { color: var(--gold); }
+  .gear { background: none; border: 1px solid var(--gold-dim); color: var(--gold);
+          font: 600 11px/1 var(--mono); letter-spacing: .16em; text-transform: uppercase;
+          padding: 9px 12px; border-radius: 999px; cursor: pointer; }
+  .chips { display: flex; gap: 6px; padding: 9px 0 7px; overflow-x: auto;
+           scrollbar-width: none; }
+  .chips::-webkit-scrollbar { display: none; }
+  .chip { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; padding: 5px 9px;
+          border: 1px solid var(--line); border-radius: 999px; color: var(--muted);
+          font: 500 9px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; }
+  .chip i { width: 6px; height: 6px; border-radius: 50%; background: #3a4048; }
+  .chip.on { color: var(--text); border-color: var(--gold-dim); }
+  .chip.on i { background: var(--gold); box-shadow: 0 0 8px var(--gold-dim); }
+  .chip.bad i { background: var(--bad); }
+
+  main { flex: 1; overflow-y: auto; padding: 6px 2px 12px; scroll-behavior: smooth; }
+  main::-webkit-scrollbar { width: 4px; }
+  main::-webkit-scrollbar-thumb { background: var(--gold-dim); border-radius: 2px; }
+  .msg { max-width: 86%; margin: 0 0 10px; padding: 10px 13px; border-radius: 14px;
+         font-size: 15.5px; line-height: 1.45; animation: rise .18s ease-out; }
+  @keyframes rise { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; } }
+  .msg .who { display: block; margin-bottom: 4px; color: var(--gold);
+              font: 700 9px/1 var(--mono); letter-spacing: .18em; text-transform: uppercase; }
+  .msg.user { margin-left: auto; background: linear-gradient(180deg, #1b1710, #131109);
+              border: 1px solid rgba(212, 175, 55, .38); border-bottom-right-radius: 4px; }
+  .msg.agent { margin-right: auto; background: var(--panel);
+               border: 1px solid var(--line); border-bottom-left-radius: 4px; }
+  .msg.system { margin: 0 auto 12px; max-width: 92%; text-align: center; background: none;
+                border: 1px dashed var(--line); color: var(--muted); font-size: 13px;
+                border-radius: 10px; }
+  .msg.error { border-color: rgba(224, 96, 96, .5); color: #f3b7b7; }
+  .msg .meta { display: block; margin-top: 6px; color: #6c7078;
+               font: 500 9px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; }
+  .plan { margin: 2px 0 12px; padding: 12px; border: 1px solid var(--gold-dim);
+          border-radius: 14px; background: rgba(212, 175, 55, .04); }
+  .plan h4 { margin: 0 0 8px; font: 700 11px/1 var(--mono); letter-spacing: .16em;
+             text-transform: uppercase; color: var(--gold); }
+  .plan ol { margin: 0; padding-left: 20px; color: #cfd3d9; font-size: 14px; }
+  .plan li { margin: 3px 0; }
+  .plan .row { display: flex; gap: 8px; margin-top: 10px; }
+  .plan button { flex: 1; }
+  .qreply { display: flex; gap: 8px; margin-top: 8px; }
+  .qreply input { flex: 1; }
+
+  .modes { display: flex; gap: 6px; padding: 8px 0 7px; }
+  .mode { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+          padding: 9px 10px; border: 1px solid var(--line); border-radius: 999px;
+          background: none; color: var(--muted); font: 600 11px/1 var(--font);
+          letter-spacing: .12em; text-transform: uppercase; cursor: pointer; }
+  .mode.on { color: #14110a; background: linear-gradient(180deg, var(--gold-2), var(--gold));
+             border-color: var(--gold); }
+  .mode .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .7; }
+
+  .composer { display: flex; align-items: center; gap: 8px; padding-top: 9px;
+              border-top: 1px solid var(--gold-dim); }
+  .composer input { flex: 1; background: var(--panel); border: 1px solid var(--line);
+                    color: var(--text); border-radius: 999px; padding: 12px 16px;
+                    font: 15.5px/1.3 var(--font); outline: none; min-width: 0; }
+  .composer input:focus { border-color: var(--gold); box-shadow: 0 0 0 3px rgba(212,175,55,.12); }
+  .composer input:disabled { color: #6c7078; background: #0a0c0f; }
+  .round { width: 46px; height: 46px; flex: 0 0 46px; border-radius: 50%;
+           border: 1px solid var(--gold-dim); background: var(--panel); color: var(--gold);
+           font-size: 17px; cursor: pointer; display: grid; place-items: center;
+           transition: transform .08s ease; }
+  .round:active { transform: scale(.94); }
+  .round[hidden] { display: none; }
+  #mic { border-color: var(--gold); }
+  #mic.listening { background: var(--gold); color: #0b0a06;
+                   box-shadow: 0 0 0 6px rgba(212, 175, 55, .14); animation: pulse 1.2s infinite; }
+  @keyframes pulse { 50% { box-shadow: 0 0 0 11px rgba(212, 175, 55, .05); } }
+  button, .btn { font: 600 12px/1 var(--font); letter-spacing: .06em; color: var(--text);
+                 background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px;
+                 padding: 11px 14px; cursor: pointer; }
+  .btn.gold { color: #14110a; background: linear-gradient(180deg, var(--gold-2), var(--gold));
+              border-color: var(--gold); }
+  .btn.ghost { background: none; color: var(--muted); }
+  .btn.danger { color: #f3b7b7; border-color: rgba(224, 96, 96, .45); }
+
+  /* ------------------------------------------------------------ the door */
+  .gate { position: fixed; inset: 0; z-index: 40; display: flex; align-items: center;
+          justify-content: center; padding: 24px;
+          background: radial-gradient(90% 60% at 50% 20%, rgba(212, 175, 55, .12), transparent 70%),
+                      rgba(5, 6, 8, .97); }
+  .gate.hidden { display: none; }
+  .gate .card { width: 100%; max-width: 340px; text-align: center; }
+  .gate .ring { width: 66px; height: 66px; margin: 0 auto 16px; border-radius: 50%;
+                border: 1px solid var(--gold); display: grid; place-items: center;
+                color: var(--gold); font-size: 26px; box-shadow: 0 0 30px rgba(212,175,55,.16); }
+  .gate h2 { margin: 0 0 6px; font: 700 13px/1 var(--mono); letter-spacing: .24em;
+             text-transform: uppercase; color: var(--gold); }
+  .gate p { margin: 0 0 18px; color: var(--muted); font-size: 13.5px; }
+  .gate input { width: 100%; text-align: center; letter-spacing: .28em; font: 700 20px/1 var(--mono);
+                background: var(--panel); border: 1px solid var(--line); color: var(--text);
+                border-radius: 12px; padding: 14px; outline: none; }
+  .gate input:focus { border-color: var(--gold); }
+  .gate .btn { width: 100%; margin-top: 10px; padding: 14px; }
+  .gate .error { color: #f3b7b7; font-size: 13px; min-height: 18px; margin-top: 10px; }
+
+  /* --------------------------------------------------------- the settings */
+  .sheet { position: fixed; inset: 0; background: rgba(4, 5, 7, .72); backdrop-filter: blur(6px);
+           display: flex; align-items: flex-end; z-index: 30; }
+  .sheet.hidden { display: none; }
+  .sheet .card { width: 100%; max-height: 86vh; overflow-y: auto; background: var(--panel);
+                 border-top: 1px solid var(--gold-dim); border-radius: 18px 18px 0 0;
+                 padding: 18px 16px calc(18px + env(safe-area-inset-bottom)); }
+  .sheet h3 { margin: 0 0 4px; font: 700 12px/1 var(--mono); letter-spacing: .18em;
+              text-transform: uppercase; color: var(--gold); }
+  .sheet .section { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
+  .sheet .section:first-of-type { border-top: none; margin-top: 12px; padding-top: 0; }
+  .sheet h4 { margin: 0 0 8px; font: 700 10px/1 var(--mono); letter-spacing: .18em;
+              text-transform: uppercase; color: var(--muted); }
+  .sheet p { margin: 6px 0 10px; color: var(--muted); font-size: 13px; }
+  .field { margin: 0 0 12px; }
+  .field label { display: block; margin-bottom: 6px; color: var(--muted);
+                 font: 600 10px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; }
+  .field select, .field input { width: 100%; background: var(--panel-2);
+                                border: 1px solid var(--line); color: var(--text);
+                                border-radius: 10px; padding: 11px 12px; font: 14px/1.3 var(--font); }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  .row .btn { flex: 1 1 130px; }
+  .urls { margin: 8px 0 0; padding-left: 16px; color: #b9c0c8; font: 12px/1.5 var(--mono); }
+  .urls li { margin: 4px 0; word-break: break-all; }
+  .hint { color: #6c7078; font-size: 12px; }
+  .value { color: var(--gold-2); font: 13px/1.4 var(--mono); word-break: break-all; }
+  .testcard { position: fixed; inset: 0; z-index: 35; display: flex; align-items: center;
+              justify-content: center; background: #05060a; }
+  .testcard.hidden { display: none; }
+  .testcard .card { text-align: center; padding: 28px; border: 1px solid var(--gold-dim);
+                    border-radius: 18px; background: radial-gradient(circle at 50% 0%,
+                    rgba(212,175,55,.16), transparent 70%), var(--panel); }
+  .testcard .brand { font-size: 26px; letter-spacing: .26em; }
+  .testcard .label { margin: 14px 0 6px; color: var(--gold);
+                     font: 700 15px/1 var(--mono); letter-spacing: .3em; text-transform: uppercase; }
+  .testcard .sub { color: var(--muted); font: 13px/1.6 var(--mono); }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><span class="mark">A</span>Archicad <span class="thin">Hub</span></div>
+  <button class="gear" id="gear">настройки</button>
+</header>
+<div class="chips">
+  <span class="chip" id="chipServer"><i></i>мост</span>
+  <span class="chip" id="chipAgent"><i></i>агент</span>
+  <span class="chip" id="chipArchicad"><i></i>Archicad</span>
+  <span class="chip" id="chipTv"><i></i>ТВ</span>
+</div>
+<main id="chat"></main>
+
+<div class="modes">
+  <button class="mode on" id="modeVoice"><span class="dot"></span>Голос</button>
+  <button class="mode" id="modeType"><span class="dot"></span>Печатать</button>
+</div>
+<div class="composer">
+  <input id="text" autocomplete="off" placeholder="Голосовой режим — скажите команду">
+  <button class="round" id="mic" title="Сказать">●</button>
+  <button class="round" id="send" title="Отправить" hidden>→</button>
+</div>
+
+<section class="testcard hidden" id="testcard">
+  <div class="card">
+    <div class="brand">Archicad <span class="thin">Hub</span></div>
+    <div class="label">Тестовый сигнал</div>
+    <div class="sub" id="testcardTime">—</div>
+    <div class="sub" id="testcardUrl">—</div>
+  </div>
+</section>
+
+<section class="gate hidden" id="gate">
+  <div class="card">
+    <div class="ring">◈</div>
+    <h2>Доступ к мосту</h2>
+    <p>Введите код доступа — он задан на сервере. Телефон запомнит его и больше не спросит.</p>
+    <input id="code" type="password" inputmode="text" autocomplete="off" placeholder="••••••••">
+    <button class="btn gold" id="unlock">Войти</button>
+    <div class="error" id="gateError"></div>
+  </div>
+</section>
+
+<section class="sheet hidden" id="sheet">
+  <div class="card">
+    <h3>Настройки</h3>
+    <div class="section">
+      <h4>Сервер</h4>
+      <div class="value" id="serverLine">—</div>
+      <p class="hint">Мост на компьютере с Archicad и агентом. Адрес вводится один раз.</p>
+      <div class="row">
+        <button class="btn" id="refresh">Проверить связь</button>
+        <button class="btn" id="serverSettings">Сменить адрес</button>
+      </div>
+    </div>
+    <div class="section">
+      <h4>Телевизор</h4>
+      <div class="row">
+        <button class="btn gold" id="tvStart">Показать поток</button>
+        <button class="btn" id="tvProject">Miracast</button>
+        <button class="btn danger" id="tvStop">Остановить</button>
+      </div>
+      <ul class="urls" id="urls"></ul>
+      <div class="row">
+        <button class="btn" id="pair">Ссылка для телевизора</button>
+        <button class="btn ghost" id="copyPair" hidden>Скопировать</button>
+      </div>
+      <div class="hint" id="tvNote"></div>
+    </div>
+    <div class="section">
+      <h4>Wi-Fi</h4>
+      <p class="hint">Телефон и телевизор должны быть в одной сети, без изоляции клиентов.</p>
+      <div class="row">
+        <button class="btn" id="findTv">Найти телевизор</button>
+        <button class="btn ghost" id="wifiSettings">Настройки Wi-Fi</button>
+      </div>
+      <div class="hint" id="wifiNote"></div>
+    </div>
+    <div class="section">
+      <h4>Голос ответов</h4>
+      <div class="field">
+        <select id="voice"><option>загружаю…</option></select>
+      </div>
+      <div class="row">
+        <button class="btn" id="testVoice">Проверить голос</button>
+      </div>
+      <p class="hint">В голосовом режиме ответы агента звучат; в режиме «Печатать» — только текст.</p>
+    </div>
+    <div class="section">
+      <h4>Тест и эмуляция</h4>
+      <p class="hint">Проверить приложение без сервера: чат, голос, план и картинка на
+      телевизоре — тестовая таблица вместо рабочего стола Archicad.</p>
+      <div class="row">
+        <button class="btn" id="demoToggle">Демо-режим: выкл</button>
+        <button class="btn ghost" id="demoTv">Тест на телевизор</button>
+      </div>
+      <div class="hint" id="demoNote"></div>
+    </div>
+    <div class="section">
+      <h4>Доступ</h4>
+      <div class="row">
+        <button class="btn" id="relogin">Ввести код заново</button>
+        <button class="btn ghost" id="logout">Выйти</button>
+      </div>
+    </div>
+    <div class="section">
+      <h4>О странице</h4>
+      <p class="hint" id="about">—</p>
+      <div class="row">
+        <button class="btn ghost" id="close">Закрыть</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const MY_ID = Math.random().toString(36).slice(2, 10);
+const chatBox = $("chat");
+let stateCache = {agent: {listening: false}, tv: {urls: []}};
+let mode = localStorage.getItem("archicad.mode") || "voice";
+let pendingId = null;
+let listening = false;
+let recognition = null;
+let voices = [];
+let voiceName = localStorage.getItem("archicad.voice") || "";
+let events = null;
+
+/* ---------------------------------------------------------------- messages */
+function escapeHtml(text) {
+  return String(text == null ? "" : text).replace(/[&<>]/g, (c) => (
+    {"&": "&amp;", "<": "&lt;", ">": "&gt;"}[c]));
+}
+
+function addMessage(role, text, extra) {
+  const node = document.createElement("div");
+  node.className = "msg " + role;
+  const who = role === "user" ? "Вы" : role === "agent" ? "Агент" : "";
+  node.innerHTML = (who ? '<span class="who">' + who + "</span>" : "") +
+                   "<span>" + escapeHtml(text) + "</span>" +
+                   (extra ? '<span class="meta">' + extra + "</span>" : "");
+  chatBox.appendChild(node);
+  chatBox.scrollTop = chatBox.scrollHeight;
+  return node;
+}
+
+function addSystem(text) { return addMessage("system", text); }
+
+function renderPlan(data) {
+  const plan = data.plan || {};
+  const card = document.createElement("div");
+  card.className = "plan";
+  const steps = (plan.steps || []).map((step) => {
+    const text = step.tool || step.command || step.script || step.menu_action || step.ask ||
+                 step.desktop || JSON.stringify(step);
+    return "<li>" + escapeHtml(text) + "</li>";
+  }).join("");
+  card.innerHTML = "<h4>" + escapeHtml(plan.path || "план") + " · " +
+                   escapeHtml(plan.name || "") + "</h4>" +
+                   (steps ? "<ol>" + steps + "</ol>" : "") +
+                   '<div class="row"><button class="btn gold" data-run>Выполнить</button>' +
+                   '<button class="btn ghost" data-cancel>Отмена</button></div>';
+  chatBox.appendChild(card);
+  chatBox.scrollTop = chatBox.scrollHeight;
+  card.querySelector("[data-cancel]").onclick = () => card.remove();
+  card.querySelector("[data-run]").onclick = async () => {
+    card.querySelector("[data-run]").disabled = true;
+    try {
+      const answer = await post("/mobile/run", {steps: plan.steps, confirm: true});
+      card.remove();
+      addMessage("agent", "Готово: шагов " + answer.steps + ".");
+    } catch (error) { addMessage("system", "Не выполнено: " + error.message); }
+  };
+}
+
+function addQuestion(message) {
+  const node = addMessage("agent", message.text, "вопрос");
+  if (mode === "voice") {
+    /* A spoken question deserves a spoken answer: the microphone opens by itself. */
+    speak(message.text);
+    startMicrophone(message.id);
+    return;
+  }
+  const row = document.createElement("div");
+  row.className = "qreply";
+  row.innerHTML = '<input placeholder="Ответ…"><button class="btn gold">Ответить</button>';
+  node.appendChild(row);
+  const input = row.querySelector("input");
+  const reply = async () => {
+    const text = input.value.trim();
+    if (!text) return;
+    await post("/result", {id: message.id, text: text});
+    addMessage("user", text);
+    row.remove();
+  };
+  row.querySelector("button").onclick = reply;
+  input.onkeydown = (event) => { if (event.key === "Enter") reply(); };
+}
+
+/* --------------------------------------------------------- test emulation */
+/* Everything the bridge does, without the bridge: a phone can be checked before there is
+   a server - the chat answers, the plan renders, the voice speaks and the television gets a
+   test card instead of the Archicad desktop. */
+const demo = {
+  /* `?demo=1` lets the application open the page without a server at all. */
+  on: localStorage.getItem("archicad.demo") === "1" || /[?&]demo=1(&|$)/.test(location.search),
+  stream: false,
+  tvUrl: "",
+  reply(text) {
+    const phrase = String(text).toLowerCase();
+    if (phrase.includes("3d") || phrase.includes("покажи")) {
+      return "Показываю модель в 3D. В демо-режиме телевизор получает тестовую таблицу, " +
+             "а не рабочий стол Archicad.";
+    }
+    if (phrase.includes("поставь") || phrase.includes("кресло") || phrase.includes("диван")) {
+      return "Объект поставлен — в демо-режиме модель не меняется, но план и ответ выглядят " +
+             "как в настоящей работе.";
+    }
+    if (phrase.includes("привет") || phrase.includes("здравствуй")) {
+      return "Привет! Я агент Archicad в демо-режиме: сервер не подключён, но чат, голос и " +
+             "телевизор уже работают.";
+    }
+    return "Принято: «" + text + "». Это демо-ответ: подключите сервер в настройках, и я " +
+           "отвечу по-настоящему.";
+  },
+  state() {
+    return {
+      server: {bridge: "демо", host: "демо", clients: 1, continuous: false, version: "demo"},
+      archicad: {running: true, instances: [{port: 19723, name: "Archicad (демо)"}]},
+      agent: {listening: true, secondsAgo: 0},
+      tv: {stream: this.stream ? {status: "demo", fps: 2} : null,
+           urls: this.tvUrl ? [this.tvUrl] : []},
+      mobile: {page: "/mobile", chat: "/mobile/chat", discovery: "/mobile/discovery"},
+    };
+  },
+  answer(text) {
+    setTimeout(() => {
+      addMessage("agent", this.reply(text));
+      speak(this.reply(text));
+    }, 650);
+  },
+};
+
+async function demoGet(url) {
+  if (url.includes("/mobile/state")) return demo.state();
+  if (url.includes("/mobile/discovery")) {
+    return {tv: null, candidates: [], urls: demo.tvUrl ? [demo.tvUrl] : [],
+            note: "демо", hint: "Демо: телевизор получает тестовую таблицу."};
+  }
+  throw new Error("демо: неизвестный запрос " + url);
+}
+
+async function demoPost(url, body) {
+  const text = (body && body.text) || "";
+  if (url.includes("/mobile/voice")) {
+    const answer = demo.reply(text);
+    setTimeout(() => { addMessage("agent", answer); speak(answer); }, 650);
+    return {text: text, spoken: answer,
+            plan: {path: "tool", name: "archicad_object_add", steps: [{tool: "archicad_object_add"}]}};
+  }
+  if (url.includes("/mobile/chat")) { demo.answer(text); return {ok: true, queued: true}; }
+  if (url.includes("/mobile/run")) return {ok: true, steps: (body.steps || []).length};
+  if (url.includes("/mobile/tv")) {
+    const action = String((body && body.action) || "");
+    if (action === "stop") {
+      demo.stream = false;
+      if (window.NativeApp && window.NativeApp.stopDemoTv) window.NativeApp.stopDemoTv();
+      $("testcard").classList.add("hidden");
+      return {action: "stop", stream: null};
+    }
+    demo.stream = true;
+    if (window.NativeApp && window.NativeApp.startDemoTv) {
+      demo.tvUrl = window.NativeApp.startDemoTv() || "";
+    }
+    showTestCard();
+    return {action: "start", stream: {status: "demo"}, urls: demo.tvUrl ? [demo.tvUrl] : []};
+  }
+  if (url.includes("/mobile/pair")) {
+    return {ok: true, path: "/tv?code=demo", note: "демо"};
+  }
+  if (url.includes("/mobile/login")) return {ok: true, required: false};
+  if (url.includes("/mobile/logout")) return {ok: true};
+  throw new Error("демо: неизвестный запрос " + url);
+}
+
+function showTestCard() {
+  $("testcardTime").textContent = new Date().toLocaleString("ru-RU");
+  $("testcardUrl").textContent = "На телевизоре: " + (demo.tvUrl || location.origin + "/demo/tv");
+  $("testcard").classList.remove("hidden");
+}
+$("testcard").onclick = () => $("testcard").classList.add("hidden");
+
+function setDemo(on) {
+  demo.on = !!on;
+  localStorage.setItem("archicad.demo", demo.on ? "1" : "0");
+  $("demoToggle").textContent = "Демо-режим: " + (demo.on ? "вкл" : "выкл");
+  $("demoToggle").classList.toggle("gold", demo.on);
+  $("demoNote").textContent = demo.on
+    ? "Сервер не нужен: чат, голос, план и телевизор работают на этом телефоне."
+    : "Демо выключено: приложение снова работает с настоящим сервером.";
+  addSystem(demo.on ? "Демо-режим включён: сервер не подключён."
+                    : "Демо-режим выключен: работает сервер.");
+  refresh();
+  if (demo.on) { if (events) { try { events.close(); } catch (error) { /* closed */ } events = null; } }
+  else { connect(); }
+}
+$("demoToggle").onclick = () => setDemo(!demo.on);
+$("demoTv").onclick = async () => {
+  if (!demo.on) setDemo(true);
+  await post("/mobile/tv", {action: "start"});
+  $("demoNote").textContent = "Тестовая таблица идёт: откройте на телевизоре " +
+    (demo.tvUrl || location.origin + "/demo/tv") + ".";
+};
+
+/* -------------------------------------------------------------------- http */
+async function get(url) {
+  if (demo.on) return demoGet(url);
+  const response = await fetch(url, {cache: "no-store"});
+  if (response.status === 401) { showGate(); throw new Error("нужен код доступа"); }
+  if (!response.ok) throw new Error("HTTP " + response.status);
+  return response.json();
+}
+
+async function post(url, body) {
+  if (demo.on) return demoPost(url, body);
+  const response = await fetch(url, {method: "POST", headers: {"Content-Type": "application/json"},
+                                    body: JSON.stringify(body || {})});
+  const data = await response.json().catch(() => ({}));
+  if (response.status === 401) { showGate(); throw new Error("нужен код доступа"); }
+  if (!response.ok) throw new Error(data.error || ("HTTP " + response.status));
+  return data;
+}
+
+/* ------------------------------------------------------------------ status */
+function chip(id, on, text, title) {
+  const node = $(id);
+  node.classList.toggle("on", !!on);
+  node.classList.toggle("bad", on === false);
+  node.lastChild.textContent = text;
+  node.title = title || text;
+}
+
+async function refresh() {
+  try {
+    const state = await get("/mobile/state");
+    stateCache = state;
+    const demoMode = state.server.version === "demo";
+    chip("chipServer", true, demoMode ? "демо" : "мост",
+         demoMode ? "Демо-режим: сервер не подключён" : (state.server.host || "мост"));
+    chip("chipAgent", state.agent.listening,
+         state.agent.listening ? (demoMode ? "демо" : "агент слушает") : "агент",
+         state.agent.listening ? (demoMode ? "Ответы показывает эмулятор"
+                                           : "Агент на связи: фразы уходят ему")
+                               : "Агент не слушает: фраза идёт маршрутизатору");
+    chip("chipArchicad", state.archicad.running, "Archicad",
+         state.archicad.running ? "Archicad открыт" : "Archicad не запущен");
+    chip("chipTv", !!state.tv.stream, "ТВ", state.tv.stream ? "Поток на телевизор идёт" : "Поток остановлен");
+    $("serverLine").textContent = state.server.bridge || location.host;
+    $("about").textContent = (demoMode ? "Страница /mobile · демо, без сервера"
+                                       : "Страница /mobile · мост " + (state.server.version || "")) +
+      " · страниц: " + state.server.clients;
+    $("urls").innerHTML = (state.tv.urls || []).map((url) => "<li>" + escapeHtml(url) + "</li>").join("");
+  } catch (error) {
+    if (!$("gate").classList.contains("hidden")) return;
+    chip("chipServer", false, "нет связи", "Мост не отвечает");
+  }
+}
+
+/* ------------------------------------------------------------------- voice */
+function loadVoices() {
+  if (window.NativeTts) {
+    const list = JSON.parse(window.NativeTts.voices() || "[]");
+    voices = list.map((item) => ({name: item.name, lang: item.locale || item.lang}));
+  } else if (window.speechSynthesis) {
+    voices = window.speechSynthesis.getVoices().map((item) => (
+      {name: item.name, lang: item.lang, voice: item}));
+  }
+  drawVoices();
+}
+
+function drawVoices() {
+  const select = $("voice");
+  const ru = voices.filter((item) => /^ru/i.test(item.lang || ""));
+  const list = (ru.length ? ru : voices).slice(0, 24);
+  select.innerHTML = list.length
+    ? list.map((item) => '<option value="' + item.name + '">' + escapeHtml(item.name) + "</option>").join("")
+    : "<option>голосов нет</option>";
+  if (voiceName) select.value = voiceName;
+  if (!voiceName && list.length) { voiceName = list[0].name; select.value = voiceName; }
+  select.onchange = () => {
+    voiceName = select.value;
+    localStorage.setItem("archicad.voice", voiceName);
+    if (window.NativeTts) window.NativeTts.setVoice(voiceName);
+    speak("Это голос для ответов агента.");
+  };
+}
+
+function speak(text) {
+  if (mode !== "voice") return;           // «Печатать» means silence
+  if (window.NativeTts) { window.NativeTts.speak(text); return; }
+  if (!text || !window.speechSynthesis) return;
+  const utterance = new SpeechSynthesisUtterance(text);
+  utterance.lang = "ru-RU";
+  utterance.rate = 1.02;
+  const chosen = voices.find((item) => item.name === voiceName);
+  if (chosen && chosen.voice) utterance.voice = chosen.voice;
+  window.speechSynthesis.cancel();
+  window.speechSynthesis.speak(utterance);
+}
+
+/* --------------------------------------------------------------- the modes */
+function setMode(next, announce = true) {
+  mode = next === "type" ? "type" : "voice";
+  localStorage.setItem("archicad.mode", mode);
+  const voice = mode === "voice";
+  $("modeVoice").classList.toggle("on", voice);
+  $("modeType").classList.toggle("on", !voice);
+  $("mic").hidden = !voice;
+  $("send").hidden = voice;
+  $("text").disabled = voice;
+  $("text").placeholder = voice ? "Голосовой режим — скажите команду" : "Напишите агенту…";
+  if (!voice) { stopMicrophone(); }
+  if (announce) {
+    addSystem(voice ? "Голосовой режим: говорите, ответы звучат."
+                    : "Режим печати: микрофон выключен, ответы только текстом.");
+  }
+}
+
+$("modeVoice").onclick = () => setMode("voice");
+$("modeType").onclick = () => setMode("type");
+
+/* --------------------------------------------------------------------- mic */
+function startMicrophone(forAgent) {
+  if (mode !== "voice") return;
+  if (window.NativeSpeech) {
+    pendingId = forAgent || null;
+    window.NativeSpeech.start();
+    return;
+  }
+  const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!Recognition) { addSystem("Этот браузер не распознаёт речь: откройте приложение или Chrome."); return; }
+  recognition = recognition || new Recognition();
+  recognition.lang = "ru-RU";
+  recognition.interimResults = false;
+  recognition.maxAlternatives = 1;
+  recognition.onstart = () => setListening(true);
+  recognition.onresult = (event) => {
+    const text = event.results[0][0].transcript.trim();
+    setListening(false);
+    if (forAgent) post("/result", {id: forAgent, text: text});
+    else if (text) send(text);
+  };
+  recognition.onerror = () => { setListening(false); };
+  recognition.onend = () => setListening(false);
+  try { recognition.start(); } catch (error) { addSystem(String(error)); }
+}
+
+function stopMicrophone() {
+  setListening(false);
+  pendingId = null;
+  if (window.NativeSpeech) window.NativeSpeech.stop();
+  if (recognition) { try { recognition.stop(); } catch (error) { /* already stopped */ } }
+}
+
+function setListening(on) {
+  listening = !!on;
+  $("mic").classList.toggle("listening", listening);
+  $("mic").textContent = listening ? "■" : "●";
+}
+
+window.onNativeSpeech = function (text) {
+  setListening(false);
+  if (pendingId) { post("/result", {id: pendingId, text: text}); pendingId = null; return; }
+  if (text) send(text);
+};
+window.onNativeSpeechState = function (active) { setListening(!!active); };
+
+/* -------------------------------------------------------------------- chat */
+async function send(text) {
+  const phrase = String(text || "").trim();
+  if (!phrase) return;
+  addMessage("user", phrase);
+  $("text").value = "";
+  const agent = stateCache.agent && stateCache.agent.listening;
+  try {
+    if (agent) {
+      await post("/mobile/chat", {text: phrase, client: MY_ID});
+    } else {
+      const data = await post("/mobile/voice", {text: phrase});
+      renderPlan(data);
+      speak(data.spoken);
+    }
+  } catch (error) {
+    addMessage("system", "Не получилось: " + error.message);
+  }
+}
+
+/* ------------------------------------------------------------------ events */
+function connect() {
+  if (events) { try { events.close(); } catch (error) { /* already closed */ } }
+  events = new EventSource("/events");
+  events.onopen = () => refresh();
+  events.onerror = () => chip("chipServer", false, "нет связи", "Мост не отвечает");
+  events.onmessage = (event) => {
+    const message = JSON.parse(event.data);
+    if (message.type === "chat") {
+      if (message.from !== MY_ID) addMessage(message.role, message.text);
+    } else if (message.type === "transcript") {
+      if (message.from !== MY_ID) addMessage("user", message.text);
+    } else if (message.type === "speak") {
+      addMessage("agent", message.text);
+      speak(message.text);
+    } else if (message.type === "ask") {
+      addQuestion(message);
+    } else if (message.type === "listen" && mode === "voice") {
+      startMicrophone(message.id);
+    } else if (message.type === "tv") {
+      refresh();
+    }
+  };
+}
+
+/* -------------------------------------------------------------------- gate */
+function showGate() {
+  $("sheet").classList.add("hidden");
+  $("gate").classList.remove("hidden");
+  $("code").value = "";
+  $("gateError").textContent = "";
+  setTimeout(() => $("code").focus(), 60);
+}
+
+async function unlock() {
+  const code = $("code").value;
+  $("gateError").textContent = "";
+  try {
+    await post("/mobile/login", {code: code});
+    $("gate").classList.add("hidden");
+    connect();
+    refresh();
+  } catch (error) {
+    $("gateError").textContent = error.message;
+  }
+}
+
+$("unlock").onclick = unlock;
+$("code").onkeydown = (event) => { if (event.key === "Enter") unlock(); };
+$("relogin").onclick = showGate;
+$("logout").onclick = async () => {
+  try { await post("/mobile/logout", {}); } catch (error) { /* the cookie is gone anyway */ }
+  showGate();
+};
+
+/* ------------------------------------------------------------- settings */
+$("gear").onclick = () => { $("sheet").classList.remove("hidden"); loadVoices(); };
+$("close").onclick = () => $("sheet").classList.add("hidden");
+$("refresh").onclick = refresh;
+$("serverSettings").onclick = () => {
+  if (window.NativeApp) window.NativeApp.openServerSettings();
+  else addSystem("Адрес сервера меняется в приложении: Настройки → Компьютер с Archicad.");
+};
+$("wifiSettings").onclick = () => {
+  if (window.NativeApp) window.NativeApp.openWifiSettings();
+  else addSystem("Настройки Wi-Fi — в системе телефона.");
+};
+$("testVoice").onclick = () => speak("Проверка голоса: агент готов отвечать.");
+
+async function findTv() {
+  $("wifiNote").textContent = "Ищу телевизор…";
+  try {
+    let data = null;
+    if (window.NativeApp && window.NativeApp.findTv) {
+      data = JSON.parse(window.NativeApp.findTv() || "null");
+    }
+    if (!data) data = await get("/mobile/discovery");
+    const lines = [];
+    if (data.ssdp && data.ssdp.length) lines.push("SSDP: " + data.ssdp.join(", "));
+    else if (data.tv) lines.push("ARP: " + data.tv.ip + " " + data.tv.mac);
+    else lines.push("Телевизор не ответил: проверьте, что он в той же сети.");
+    (data.urls || []).forEach((url) => lines.push("На телевизоре: " + url));
+    $("wifiNote").textContent = lines.join("\n");
+  } catch (error) { $("wifiNote").textContent = error.message; }
+}
+
+$("findTv").onclick = findTv;
+
+let pairUrl = "";
+$("pair").onclick = async () => {
+  try {
+    const data = await post("/mobile/pair", {});
+    pairUrl = location.origin + data.path;
+    $("tvNote").textContent = "Ссылка на 10 минут, для одного входа: " + pairUrl;
+    $("copyPair").hidden = false;
+  } catch (error) { $("tvNote").textContent = error.message; }
+};
+$("copyPair").onclick = () => {
+  if (window.NativeApp && window.NativeApp.copy) window.NativeApp.copy(pairUrl);
+  $("tvNote").textContent = "Скопировано: " + pairUrl;
+};
+
+async function tv(action, note) {
+  try {
+    const answer = await post("/mobile/tv", {action: action});
+    $("tvNote").textContent = note || JSON.stringify(answer.stream || answer.display || answer);
+    refresh();
+  } catch (error) { $("tvNote").textContent = error.message; }
+}
+$("tvStart").onclick = () => tv("start", "Поток запущен: откройте адрес на телевизоре.");
+$("tvProject").onclick = () => tv("project", "Выберите телевизор в панели Windows.");
+$("tvStop").onclick = () => tv("stop", "Поток остановлен.");
+
+/* ------------------------------------------------------------------- wires */
+$("send").onclick = () => send($("text").value);
+$("text").onkeydown = (event) => { if (event.key === "Enter") send($("text").value); };
+$("mic").onclick = () => { if (listening) { stopMicrophone(); } else { startMicrophone(null); } };
+
+setMode(mode, false);
+$("demoToggle").textContent = "Демо-режим: " + (demo.on ? "вкл" : "выкл");
+$("demoToggle").classList.toggle("gold", demo.on);
+if (demo.on) {
+  localStorage.setItem("archicad.demo", "1");
+  addSystem("Демо-режим: сервер не нужен. Скажите или напишите что-нибудь — я отвечу здесь.");
+}
+loadVoices();
+if (window.speechSynthesis) window.speechSynthesis.onvoiceschanged = loadVoices;
+refresh();
+if (!demo.on) connect();
+setInterval(refresh, 10000);
+</script>
+</body>
+</html>

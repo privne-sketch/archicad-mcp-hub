@@ -12,11 +12,11 @@ An MCP server for Archicad. It bundles a generated catalogue of every Archicad c
 
 ```bash
 pip install -e ".[dev,plan]"
-python -m pytest -q                     # 411 tests, uses tests/fake_archicad.py
+python -m pytest -q                     # 425 tests, uses tests/fake_archicad.py
 python -m archicad_mcp_hub doctor       # environment check
 python scripts/build_catalog.py         # regenerate the catalogue from Tapir
 python scripts/build_bundle.py          # release/*.mcpb
-bash mobile/build.sh                     # release/archicad-hub-1.0-debug.apk (SDK + kotlinc)
+bash mobile/build.sh                     # APK (SDK + kotlinc); never commit it
 ```
 
 ## Rules
@@ -36,6 +36,16 @@ bash mobile/build.sh                     # release/archicad-hub-1.0-debug.apk (S
 - **Plan tools only read.** `archicad_plan_read` and `archicad_plan_draw` never touch the
   project: they read zones and walls and write a file to disk. Keep them out of the policy
   path, but keep the journal record (`_record("plan:read"|"plan:draw", ...)`).
+- **Never commit the APK.** `release/*.apk` and `release/*.idsig` are ignored on purpose:
+  `tests/test_mobile.py::test_the_app_binary_is_not_shipped` fails if one appears. Build it
+  with `bash mobile/build.sh` and hand the file to the phone outside git.
+- **The page has two homes.** `mobile/android/app/src/main/assets/demo.html` must stay
+  byte-identical to `mobile.page()`: regenerate it after touching `mobile.py`
+  (`test_the_page_shipped_with_the_app_is_the_servers_page`).
+- **The bridge is a public surface.** Every POST checks `Origin` and content type, the session
+  cookie is `HttpOnly; SameSite=Strict` (+`Secure` behind TLS), and every page carries a
+  per-response CSP nonce. Keep those checks when adding an endpoint; they are covered in
+  `tests/test_mobile.py`.
 - **PDF and JPG are optional.** They need `archicad-mcp-hub[plan]` (svglib, reportlab,
   pypdfium2). SVG works without it; anything else must raise `PlanError` with the install
   command rather than a bare ImportError. Tests that need the extra use `@needs_plan`.

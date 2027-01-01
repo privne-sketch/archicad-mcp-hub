@@ -25,10 +25,15 @@ class MainActivity : Activity() {
     private lateinit var speech: Speech
     private lateinit var tts: Tts
 
+    /** The page bundled with the application: demo mode works without any server. */
+    private val demoPage = "file:///android_asset/demo.html?demo=1"
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val server = Server.load(this)
-        if (server == null) {
+        val demoOnly = intent.getBooleanExtra("demo", false)
+        if (server == null && !demoOnly) {
+            // No computer yet: open the bundled page and let the person try the application.
             startActivity(Intent(this, ServerActivity::class.java))
             finish()
             return
@@ -39,7 +44,23 @@ class MainActivity : Activity() {
         webView.settings.javaScriptEnabled = true
         webView.settings.domStorageEnabled = true
         webView.settings.mediaPlaybackRequiresUserGesture = false
-        webView.webViewClient = WebViewClient()
+        webView.webViewClient = object : WebViewClient() {
+            override fun onReceivedError(
+                view: WebView,
+                request: android.webkit.WebResourceRequest,
+                error: android.webkit.WebResourceError,
+            ) {
+                if (!request.isForMainFrame) return
+                runOnUiThread {
+                    Toast.makeText(
+                        this@MainActivity,
+                        "Сервер не отвечает — открыл демо-режим.",
+                        Toast.LENGTH_LONG,
+                    ).show()
+                    view.loadUrl(demoPage)
+                }
+            }
+        }
         webView.webChromeClient = object : WebChromeClient() {
             override fun onPermissionRequest(request: PermissionRequest) {
                 // The page may ask for the microphone itself (browsers do it this way).
@@ -72,7 +93,7 @@ class MainActivity : Activity() {
         ) {
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), MICROPHONE_REQUEST)
         }
-        webView.loadUrl(server.mobileUrl)
+        webView.loadUrl(if (demoOnly || server == null) demoPage else server.mobileUrl)
     }
 
     override fun onRequestPermissionsResult(
