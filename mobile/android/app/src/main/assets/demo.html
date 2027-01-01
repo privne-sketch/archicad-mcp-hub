@@ -174,6 +174,11 @@
                    margin: 10px 0 4px; }
   .testcard .ask { color: #e9e6df; font-size: 14px; line-height: 1.6; margin-top: 6px; }
   .testcard .ok { color: #7ee0a5; font-size: 14px; line-height: 1.6; margin-top: 8px; }
+  .voicegroup { margin-top: 12px; }
+  .voicegroup .grouptitle { font: 700 10px/1 var(--mono); letter-spacing: .18em;
+                            color: var(--muted); text-transform: uppercase; margin-bottom: 8px; }
+  .voicegroup .row { flex-wrap: wrap; gap: 8px; }
+  .btn.small { padding: 9px 12px; font-size: 12.5px; letter-spacing: .02em; }
 </style>
 </head>
 <body>
@@ -267,6 +272,15 @@
     </div>
     <div class="section">
       <h4>Голос ответов</h4>
+      <div class="voicegroup">
+        <div class="grouptitle">Женский голос</div>
+        <div class="row" id="femaleVoices"></div>
+      </div>
+      <div class="voicegroup">
+        <div class="grouptitle">Мужской голос</div>
+        <div class="row" id="maleVoices"></div>
+      </div>
+      <p class="hint" id="voiceSlotNote">—</p>
       <div class="field">
         <select id="voice"><option>загружаю…</option></select>
       </div>
@@ -630,6 +644,59 @@ function drawVoices() {
   };
 }
 
+/* Three women's and three men's timbres. A phone often has a single Russian voice, so the
+   difference is made by pitch and pace - and every timbre can be heard before it is chosen. */
+const VOICES = {
+  female: [
+    {name: "Мягкий", pitch: 1.25, rate: 0.98},
+    {name: "Тёплый", pitch: 1.12, rate: 1.00},
+    {name: "Лёгкий", pitch: 1.34, rate: 1.06},
+  ],
+  male: [
+    {name: "Глубокий", pitch: 0.70, rate: 0.93},
+    {name: "Спокойный", pitch: 0.80, rate: 0.96},
+    {name: "Бархатный", pitch: 0.86, rate: 0.90},
+  ],
+};
+
+function voiceTuning() {
+  if (!window.NativeTts || !window.NativeTts.tuning) return null;
+  try { return JSON.parse(window.NativeTts.tuning() || "{}"); } catch (error) { return null; }
+}
+
+function drawVoices() {
+  const tuning = voiceTuning();
+  const slot = tuning ? tuning.slot : "female";
+  const pitch = tuning ? Number(tuning.pitch) : 1.12;
+  ["female", "male"].forEach((group) => {
+    const box = $(group + "Voices");
+    box.innerHTML = "";
+    VOICES[group].forEach((item, index) => {
+      const active = slot === group && Math.abs(item.pitch - pitch) < 0.03;
+      const node = document.createElement("button");
+      node.className = "btn small" + (active ? " gold" : "");
+      node.textContent = item.name;
+      node.onclick = () => chooseVoice(group, index);
+      box.appendChild(node);
+    });
+  });
+  const chosen = VOICES[slot].find((item) => Math.abs(item.pitch - pitch) < 0.03);
+  $("voiceSlotNote").textContent = (slot === "male" ? "Мужской" : "Женский") + " · " +
+    (chosen ? chosen.name : "свой тембр") + (tuning && tuning.voice ? " · " + tuning.voice : "") +
+    ". Нажмите на тембр, чтобы послушать.";
+}
+
+function chooseVoice(slot, index) {
+  const item = VOICES[slot][index];
+  if (window.NativeTts && window.NativeTts.setSlot) {
+    window.NativeTts.setSlot(slot);
+    window.NativeTts.setPitch(String(item.pitch));
+    window.NativeTts.setRate(String(item.rate));
+  }
+  drawVoices();
+  speak("Так звучат мои ответы — " + item.name.toLowerCase() + ".");
+}
+
 function speak(text) {
   if (mode !== "voice") return;           // «Печатать» means silence
   if (window.NativeTts) { window.NativeTts.speak(text); return; }
@@ -917,6 +984,7 @@ if (demo.on) {
   addSystem("Демо-режим: сервер не нужен. Скажите или напишите что-нибудь — я отвечу здесь.");
 }
 loadVoices();
+drawVoices();
 if (window.speechSynthesis) window.speechSynthesis.onvoiceschanged = loadVoices;
 refresh();
 if (!demo.on) connect();

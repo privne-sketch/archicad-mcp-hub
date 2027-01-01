@@ -60,4 +60,31 @@ class NativeTts(private val tts: Tts) {
 
     @JavascriptInterface
     fun currentVoice(): String = tts.currentVoice()
+
+    /** Which voice is answering, and how it is tuned: the page shows it as two choices. */
+    @JavascriptInterface
+    fun slot(): String = tts.slot()
+
+    @JavascriptInterface
+    fun setSlot(slot: String) {
+        tts.setSlot(slot)
+    }
+
+    @JavascriptInterface
+    fun setPitch(value: String) {
+        tts.setPitch(value.toFloatOrNull() ?: 1f)
+    }
+
+    @JavascriptInterface
+    fun setRate(value: String) {
+        tts.setRate(value.toFloatOrNull() ?: 1f)
+    }
+
+    @JavascriptInterface
+    fun tuning(): String = JSONObject()
+        .put("slot", tts.slot())
+        .put("voice", tts.currentVoice())
+        .put("pitch", tts.pitch().toDouble())
+        .put("rate", tts.rate().toDouble())
+        .toString()
 }

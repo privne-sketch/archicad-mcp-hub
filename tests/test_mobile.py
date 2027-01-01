@@ -398,13 +398,17 @@ def test_server_address_accepts_a_static_ip_a_domain_and_https():
 def test_app_offers_the_phone_voices_and_remembers_the_choice():
     tts = (ANDROID / "app/src/main/java/io/github/privne/archicadhub/Tts.kt").read_text(
         encoding="utf-8")
-    for needle in ("fun voices()", "fun setVoice(", "putString(\"voice\"",
-                   "sortedWith(compareByDescending", "isNetworkConnectionRequired"):
+    for needle in ("fun voices()", "fun setVoice(", "putString(\"voice_",
+                   "sortedWith(compareByDescending", "isNetworkConnectionRequired",
+                   "fun setSlot(", "fun setPitch(", "fun setRate("):
         assert needle in tts, needle
     bridge = (ANDROID / "app/src/main/java/io/github/privne/archicadhub/NativeBridge.kt"
               ).read_text(encoding="utf-8")
     assert "fun voices(): String" in bridge and "JSONArray" in bridge
     assert "fun setVoice(name: String)" in bridge
+    for needle in ("fun slot(): String", "fun setSlot(slot: String)", "fun setPitch(",
+                   "fun setRate(", "fun tuning(): String"):
+        assert needle in bridge, needle
 
 
 def test_the_app_binary_is_not_shipped():
@@ -712,3 +716,15 @@ def test_the_app_has_its_own_icon():
     adaptive = (res / "mipmap-anydpi-v26/ic_launcher.xml").read_text(encoding="utf-8")
     assert "adaptive-icon" in adaptive and "@mipmap/ic_launcher_foreground" in adaptive
     assert "ic_launcher_background" in (res / "values/colors.xml").read_text(encoding="utf-8")
+
+
+def test_the_answers_can_be_a_womans_or_a_mans_voice():
+    """Three timbres each way: a phone often has one Russian voice, pitch makes it two."""
+    page = mobile.page()
+    for needle in ('id="femaleVoices"', 'id="maleVoices"', "Глубокий", "Бархатный",
+                   "Спокойный", "Мягкий", "Тёплый", "Лёгкий", "setPitch", "setRate"):
+        assert needle in page, needle
+    tts = (ANDROID / "app/src/main/java/io/github/privne/archicadhub/Tts.kt").read_text(
+        encoding="utf-8")
+    assert 'getString("voice_slot", "female")' in tts
+    assert "setPitch(pitch)" in tts and "setSpeechRate(rate)" in tts

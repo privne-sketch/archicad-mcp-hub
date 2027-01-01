@@ -2,10 +2,9 @@ package io.github.privne.archicadhub
 
 import android.app.Activity
 import android.content.Intent
+import android.graphics.Color
 import android.os.Bundle
 import android.text.InputType
-import android.widget.Button
-import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -23,37 +22,42 @@ import java.net.URL
  */
 class ServerActivity : Activity() {
 
-    private lateinit var address: EditText
+    private lateinit var address: android.widget.EditText
     private lateinit var status: TextView
     private lateinit var tvList: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        title = getString(R.string.server_title)
 
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(32, 32, 32, 32)
-        }
-        root.addView(label("Компьютер с Archicad — адрес моста"))
-        address = EditText(this).apply {
-            hint = "203.0.113.10  ·  archicad.example.com  ·  https://…:8766"
+        val root = Brand.column(this)
+
+        root.addView(Brand.title(this, "Компьютер с Archicad"))
+        root.addView(Brand.note(this,
+            "Адрес моста — туда, где стоят Archicad и агент. Вводится один раз: " +
+                "IP, домен или полный адрес с портом."))
+        address = Brand.field(this, "203.0.113.10  ·  archicad.example.com  ·  https://…:8766").apply {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
         }
         root.addView(address)
         Server.load(this)?.let { saved -> address.setText(saved.display) }
 
-        status = label("")
+        status = Brand.note(this, "").apply { setTextColor(Brand.muted) }
         root.addView(status)
 
-        root.addView(button("Проверить связь") { checkServer() })
-        root.addView(button("Найти телевизор") { findTv() })
-        tvList = label("")
+        root.addView(Brand.button(this, "Проверить связь") { checkServer() })
+        root.addView(Brand.button(this, "Найти телевизор") { findTv() })
+        tvList = Brand.note(this, "")
         root.addView(tvList)
-        root.addView(button("Сохранить и открыть") { save() })
-        root.addView(button("Демо без сервера") { demo() })
 
-        setContentView(ScrollView(this).apply { addView(root) })
+        root.addView(Brand.divider(this))
+        root.addView(Brand.button(this, "Сохранить и открыть", primary = true) { save() })
+        root.addView(Brand.button(this, "Демо без сервера") { demo() })
+
+        setContentView(ScrollView(this).apply {
+            setBackgroundColor(Brand.black)
+            isFillViewport = true
+            addView(root)
+        })
     }
 
     /** Open the application without a computer: the bundled page answers everything itself. */
@@ -66,10 +70,12 @@ class ServerActivity : Activity() {
     private fun checkServer() {
         val target = server()
         if (target == null) {
-            status.text = "Введите адрес: IP, домен или полный URL с портом."
+            status.text = "Введите адрес: IP, домен или полный адрес с портом."
+            status.setTextColor(Brand.goldBright)
             return
         }
         status.text = "Проверяю ${target.base} …"
+        status.setTextColor(Brand.muted)
         Thread {
             val ok = target.health()
             runOnUiThread {
@@ -79,6 +85,7 @@ class ServerActivity : Activity() {
                     "Компьютер не отвечает. Проверьте адрес, порт ${target.port} и то, что мост " +
                         "запущен (ARCHICAD_MCP_BRIDGE=auto или archicad-hub mobile)."
                 }
+                status.setTextColor(if (ok) Brand.goldBright else Brand.muted)
             }
         }.start()
     }
@@ -133,22 +140,12 @@ class ServerActivity : Activity() {
     private fun save() {
         val target = server()
         if (target == null) {
-            status.text = "Введите адрес: IP, домен или полный URL с портом."
+            status.text = "Введите адрес: IP, домен или полный адрес с портом."
+            status.setTextColor(Brand.goldBright)
             return
         }
         Server.save(this, target)
         startActivity(Intent(this, MainActivity::class.java))
         finish()
-    }
-
-    private fun label(text: String) = TextView(this).apply {
-        this.text = text
-        textSize = 16f
-        setPadding(0, 16, 0, 8)
-    }
-
-    private fun button(text: String, onClick: () -> Unit) = Button(this).apply {
-        this.text = text
-        setOnClickListener { onClick() }
     }
 }
