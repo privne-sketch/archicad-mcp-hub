@@ -5,7 +5,7 @@
 MCP-сервером.
 
 - `android/` — Gradle-проект приложения (Kotlin, `minSdk 24`, без единой зависимости).
-- `build.sh` — та же сборка без Gradle: JDK + kotlinc + Android SDK → `release/archicad-hub-1.0.6-debug.apk`.
+- `build.sh` — та же сборка без Gradle: JDK + kotlinc + Android SDK → `release/archicad-hub-1.0.7-debug.apk`.
   Готовый APK в репозитории не хранится: соберите его и передайте телефону файлом.
 - Страница, которую открывает приложение, живёт в `src/archicad_mcp_hub/mobile.py`
   (`PAGE`, мост `/mobile`): чат, микрофон, выбор голоса, телевизор. Работает и в браузере.

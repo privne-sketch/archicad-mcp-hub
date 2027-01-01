@@ -7,15 +7,15 @@
 # Needs: JAVA (17+), ANDROID_HOME with "platforms;android-35" and "build-tools;35.0.0",
 #        kotlinc (https://kotlinlang.org/docs/command-line.html) in PATH.
 #
-#     bash mobile/build.sh            # release/archicad-hub-1.0.6-debug.apk
+#     bash mobile/build.sh            # release/archicad-hub-1.0.7-debug.apk
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 APP="$ROOT/mobile/android"
 BUILD="$APP/build"
-OUT="$ROOT/release/archicad-hub-1.0.6-debug.apk"
-VERSION_NAME="1.0.6"
-VERSION_CODE="7"
+OUT="$ROOT/release/archicad-hub-1.0.7-debug.apk"
+VERSION_NAME="1.0.7"
+VERSION_CODE="8"
 MIN_SDK="24"
 TARGET_SDK="35"
 

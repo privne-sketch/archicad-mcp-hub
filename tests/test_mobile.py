@@ -689,3 +689,26 @@ def test_the_app_opens_with_a_splash_that_waits_for_a_touch():
     assert (ANDROID / "app/src/main/res/drawable-nodpi/splash_bg.jpg").exists()
     for font in ("play-bold-subset.ttf", "play-regular-subset.ttf"):
         assert (ANDROID / "app/src/main/assets/fonts" / font).exists(), font
+
+
+def test_the_app_has_its_own_icon():
+    """A gold A on black, at every density the launcher may ask for."""
+    import xml.etree.ElementTree as ElementTree
+
+    android = "{http://schemas.android.com/apk/res/android}"
+    root = ElementTree.parse(ANDROID / "app/src/main/AndroidManifest.xml").getroot()
+    application = root.find("application")
+    assert application is not None
+    assert application.get(android + "icon") == "@mipmap/ic_launcher"
+    assert application.get(android + "roundIcon") == "@mipmap/ic_launcher_round"
+
+    res = ANDROID / "app/src/main/res"
+    for name in ("mdpi", "hdpi", "xhdpi", "xxhdpi", "xxxhdpi"):
+        icon = res / f"mipmap-{name}/ic_launcher.png"
+        assert icon.exists(), name
+        assert icon.stat().st_size > 200, name  # a picture, not a placeholder
+        assert (res / f"mipmap-{name}/ic_launcher_foreground.png").exists(), name
+
+    adaptive = (res / "mipmap-anydpi-v26/ic_launcher.xml").read_text(encoding="utf-8")
+    assert "adaptive-icon" in adaptive and "@mipmap/ic_launcher_foreground" in adaptive
+    assert "ic_launcher_background" in (res / "values/colors.xml").read_text(encoding="utf-8")
