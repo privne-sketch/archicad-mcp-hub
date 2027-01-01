@@ -65,7 +65,7 @@ class MainActivity : Activity() {
             onError = { message -> runOnUiThread {
                 Toast.makeText(this, message, Toast.LENGTH_SHORT).show() } },
         )
-        webView.addJavascriptInterface(NativeSpeech(speech, this), "NativeSpeech")
+        webView.addJavascriptInterface(NativeSpeech(speech), "NativeSpeech")
         webView.addJavascriptInterface(NativeTts(tts), "NativeTts")
 
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) !=

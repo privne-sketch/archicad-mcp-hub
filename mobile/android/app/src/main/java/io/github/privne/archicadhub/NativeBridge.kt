@@ -1,6 +1,5 @@
 package io.github.privne.archicadhub
 
-import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.webkit.JavascriptInterface
@@ -12,10 +11,7 @@ import android.webkit.JavascriptInterface
  * browser has it. Inside the app the objects below replace it: `NativeSpeech.start()` begins a
  * session, and the recognized phrase comes back to `window.onNativeSpeech(text)`.
  */
-class NativeSpeech(
-    private val speech: Speech,
-    context: Context,
-) {
+class NativeSpeech(private val speech: Speech) {
     // The JavaScript bridge runs on its own thread; SpeechRecognizer wants the main one.
     private val main = Handler(Looper.getMainLooper())
 

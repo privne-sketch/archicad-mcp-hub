@@ -69,13 +69,23 @@ class Speech(
         override fun onEndOfSpeech() = Unit
 
         override fun onError(error: Int) {
-            // A long session ends by itself now and then: start it again while the user listens.
-            if (active && error != SpeechRecognizer.ERROR_NO_MATCH) {
+            // A long session ends by itself now and then; silence is not a reason to stop.
+            val silence = error == SpeechRecognizer.ERROR_NO_MATCH ||
+                error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
+            if (active && silence) {
                 restart()
+                return
             }
-            if (error == SpeechRecognizer.ERROR_NO_MATCH && !active) {
-                onError("Не расслышал")
-            }
+            active = false
+            onState(false)
+            onError(
+                when (error) {
+                    SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Нужен доступ к микрофону"
+                    SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT ->
+                        "Не расслышал"
+                    else -> "Микрофон недоступен"
+                },
+            )
         }
 
         override fun onResults(results: Bundle?) {
