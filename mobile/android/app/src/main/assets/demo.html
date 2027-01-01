@@ -367,9 +367,9 @@ function renderPlan(data) {
 function addQuestion(message) {
   const node = addMessage("agent", message.text, "вопрос");
   if (mode === "voice") {
-    /* A spoken question deserves a spoken answer: the microphone opens by itself. */
-    speak(message.text);
-    startMicrophone(message.id);
+    /* A spoken question deserves a spoken answer: the microphone opens by itself - once the
+       question has sounded, so that the phone does not answer its own voice. */
+    speak(message.text, () => startMicrophone(message.id));
     return;
   }
   const row = document.createElement("div");
@@ -660,7 +660,7 @@ function drawVoices() {
   select.onchange = () => {
     voiceName = select.value;
     localStorage.setItem("archicad.voice", voiceName);
-    speak("Это голос для ответов агента.");
+    speak("Это голос для ответов агента.", null, true);
   };
 }
 
@@ -668,21 +668,83 @@ function chooseVoice(slot) {
   if (window.NativeTts && window.NativeTts.setSlot) window.NativeTts.setSlot(slot);
   else localStorage.setItem("archicad.slot", slot);
   drawVoices();
-  speak("Так звучат мои ответы — " + VOICES[slot].name.toLowerCase() + " голос.");
+  speak("Так звучат мои ответы — " + VOICES[slot].name.toLowerCase() + " голос.", null, true);
 }
 
-function speak(text) {
-  if (mode !== "voice") return;           // «Печатать» means silence
-  if (window.NativeTts) { window.NativeTts.speak(text); return; }
-  if (!text || !window.speechSynthesis) return;
+/* The microphone is closed while the agent speaks: a phone that hears its own answer takes
+   it for the next question. Whatever was listening before opens again once the voice is silent;
+   a request to listen that arrives during the answer waits for its end. */
+let speaking = false;         // the agent's voice is sounding (or about to)
+let speechPending = false;    // the application was asked to speak and has not begun yet
+let speechDone = null;        // what to run when the voice falls silent
+let micWanted = false;        // the microphone was open and has to open again
+let speechWatchdog = 0;
+
+function muteMicrophone() {
+  if (speaking) return;
+  speaking = true;
+  micWanted = micWanted || listening;
+  setListening(false);
+  if (window.NativeSpeech) window.NativeSpeech.stop();
+  if (recognition) { try { recognition.stop(); } catch (error) { /* already stopped */ } }
+}
+
+function unmuteMicrophone() {
+  speaking = false;
+  speechPending = false;
+  clearTimeout(speechWatchdog);
+  if (!micWanted) return;
+  micWanted = false;
+  if (mode === "voice") startMicrophone(pendingId);
+}
+
+/* speak(text, after, force): say the text; `after` runs when the voice is silent again.
+   `force` speaks even in the typing mode - for a test of the voice. */
+function speak(text, after, force) {
+  const done = () => { unmuteMicrophone(); if (after) after(); };
+  if (mode !== "voice" && !force) { if (after) after(); return; }
+  muteMicrophone();
+  speechPending = true;
+  speechDone = done;
+  if (window.NativeTts) {
+    window.NativeTts.speak(text);
+    /* Should the application never answer, the microphone must not stay closed for good. */
+    clearTimeout(speechWatchdog);
+    speechWatchdog = setTimeout(() => { if (speechPending) onNativeTtsState(false); },
+                                20000 + text.length * 120);
+    return;
+  }
+  if (!text || !window.speechSynthesis) { done(); return; }
   const utterance = new SpeechSynthesisUtterance(text);
   utterance.lang = "ru-RU";
   utterance.pitch = VOICES[chosenSlot()].pitch;
   utterance.rate = VOICES[chosenSlot()].rate;
   const chosen = voices.find((item) => item.name === voiceName);
   if (chosen && chosen.voice) utterance.voice = chosen.voice;
+  utterance.onstart = () => { speechPending = false; };
+  utterance.onend = done;
+  utterance.onerror = done;
   window.speechSynthesis.cancel();
   window.speechSynthesis.speak(utterance);
+}
+
+/* The application reports true when its voice starts and false when it has ended. A false that
+   belongs to an earlier sentence (stopped by a newer one) is not the end of the newer one. */
+function onNativeTtsState(active) {
+  if (active) { speechPending = false; return; }
+  if (speechPending) return;
+  if (speechDone) { const done = speechDone; speechDone = null; done(); }
+}
+window.onNativeTtsState = onNativeTtsState;
+
+function stopSpeaking() {
+  speaking = false;
+  speechPending = false;
+  speechDone = null;
+  micWanted = false;
+  clearTimeout(speechWatchdog);
+  if (window.NativeTts) window.NativeTts.stop();
+  if (window.speechSynthesis) window.speechSynthesis.cancel();
 }
 
 /* --------------------------------------------------------------- the modes */
@@ -696,7 +758,7 @@ function setMode(next, announce = true) {
   $("send").hidden = voice;
   $("text").disabled = voice;
   $("text").placeholder = voice ? "Голосовой режим — скажите команду" : "Напишите агенту…";
-  if (!voice) { stopMicrophone(); }
+  if (!voice) { stopMicrophone(); stopSpeaking(); }
   if (announce) {
     addSystem(voice ? "Голосовой режим: говорите, ответы звучат."
                     : "Режим печати: микрофон выключен, ответы только текстом.");
@@ -709,6 +771,7 @@ $("modeType").onclick = () => setMode("type");
 /* --------------------------------------------------------------------- mic */
 function startMicrophone(forAgent) {
   if (mode !== "voice") return;
+  if (speaking) { pendingId = forAgent || pendingId; micWanted = true; return; }
   if (window.NativeSpeech) {
     pendingId = forAgent || null;
     window.NativeSpeech.start();
@@ -733,6 +796,7 @@ function startMicrophone(forAgent) {
 }
 
 function stopMicrophone() {
+  micWanted = false;
   setListening(false);
   pendingId = null;
   if (window.NativeSpeech) window.NativeSpeech.stop();
@@ -747,6 +811,7 @@ function setListening(on) {
 
 window.onNativeSpeech = function (text) {
   setListening(false);
+  if (speaking) return;          // the last words the closed microphone caught were the agent's
   if (pendingId) { post("/result", {id: pendingId, text: text}); pendingId = null; return; }
   if (text) send(text);
 };
@@ -839,7 +904,12 @@ $("wifiSettings").onclick = () => {
   if (window.NativeApp) window.NativeApp.openWifiSettings();
   else addSystem("Настройки Wi-Fi — в системе телефона.");
 };
-$("testVoice").onclick = () => speak("Проверка голоса: агент готов отвечать.");
+$("testVoice").onclick = () => {
+  $("testVoice").textContent = "Говорю…";
+  speak("Проверка голоса: агент готов отвечать.", () => {
+    $("testVoice").textContent = "Проверить голос";
+  }, true);
+};
 
 async function findTv() {
   $("wifiNote").textContent = "Ищу телевизор…";

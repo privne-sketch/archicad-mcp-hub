@@ -71,7 +71,8 @@ class MainActivity : Activity() {
             }
         }
 
-        tts = Tts(this)
+        tts = Tts(this) { speaking -> runOnUiThread { webView.evaluateJavascript(
+            "window.onNativeTtsState && window.onNativeTtsState($speaking);", null) } }
         speech = Speech(
             context = this,
             onText = { text -> runOnUiThread { webView.evaluateJavascript(

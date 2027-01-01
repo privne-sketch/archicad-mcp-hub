@@ -733,6 +733,24 @@ def test_the_answers_can_be_a_womans_or_a_mans_voice():
         assert needle in neural, needle
 
 
+def test_the_microphone_is_closed_while_the_agent_speaks():
+    """A phone that hears its own answer takes it for the next question."""
+    page = mobile.page()
+    for needle in ("function muteMicrophone()", "function unmuteMicrophone()",
+                   "window.onNativeTtsState = onNativeTtsState", "if (speaking) return;",
+                   "speak(message.text, () => startMicrophone(message.id))",
+                   "micWanted = micWanted || listening;", "speechWatchdog",
+                   '"Говорю…"', "}, true);"):
+        assert needle in page, needle
+    kotlin = ANDROID / "app/src/main/java/io/github/privne/archicadhub"
+    neural = (kotlin / "NeuralTts.kt").read_text(encoding="utf-8")
+    assert "onState?.invoke(true)" in neural and "onState?.invoke(false)" in neural
+    tts = (kotlin / "Tts.kt").read_text(encoding="utf-8")
+    assert "UtteranceProgressListener" in tts and "onState?.invoke(false)" in tts
+    main = (kotlin / "MainActivity.kt").read_text(encoding="utf-8")
+    assert "window.onNativeTtsState && window.onNativeTtsState($speaking)" in main
+
+
 def test_the_answering_voice_is_a_bundled_neural_model():
     """The voice is a model fetched by a script with checked sums, never a file in the repo."""
     root = Path(__file__).resolve().parents[1]

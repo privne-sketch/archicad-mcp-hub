@@ -96,15 +96,26 @@ object NeuralTts {
 
     /**
      * Speak the text with the model; the sound starts before the whole answer exists.
+     * `onState` hears true when the sound begins and false when it has ended (or was stopped),
+     * so the microphone can be closed for exactly that time and not pick the answer up.
      * Returns false when the model cannot be used and somebody else should speak.
      */
-    fun speak(context: Context, text: String, slot: String, speed: Float): Boolean {
+    fun speak(
+        context: Context,
+        text: String,
+        slot: String,
+        speed: Float,
+        onState: ((Boolean) -> Unit)? = null,
+    ): Boolean {
         val tts: OfflineTts = synchronized(lock) {
             if (failed) return false
             engine ?: run {
                 if (!available(context)) return false
                 // Loading on the voice thread keeps the page responsive; the answer follows.
-                worker.execute { obtain(context)?.let { speak(context, text, slot, speed) } }
+                worker.execute {
+                    obtain(context)?.let { speak(context, text, slot, speed, onState) }
+                        ?: onState?.invoke(false)
+                }
                 return true
             }
         }
@@ -141,6 +152,7 @@ object NeuralTts {
         worker.execute {
             try {
                 stream.play()
+                onState?.invoke(true)
                 tts.generateWithConfigAndCallback(text, config) { samples ->
                     if (mine.get()) {
                         0
@@ -154,6 +166,7 @@ object NeuralTts {
                 android.util.Log.w(TAG, "SuperTonic 3 did not speak: $error")
             } finally {
                 runCatching { stream.release() }
+                onState?.invoke(false)
                 synchronized(lock) {
                     if (session === mine) {
                         session = null
