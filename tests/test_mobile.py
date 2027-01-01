@@ -617,3 +617,32 @@ def test_the_app_survives_a_first_start_without_a_server():
     assert "if (demoActive) return" in main  # a failing page never reloads itself forever
     assert "NativeApp.isDemo" in (Path(__file__).resolve().parents[1]
                                   / "src/archicad_mcp_hub/mobile.py").read_text(encoding="utf-8")
+
+
+def test_the_app_opens_with_a_splash_that_waits_for_a_touch():
+    """Black and gold, the name shimmering, and nothing happens until the screen is touched."""
+    import xml.etree.ElementTree as ElementTree
+
+    manifest = ANDROID / "app/src/main/AndroidManifest.xml"
+    root = ElementTree.parse(manifest).getroot()
+    android = "{http://schemas.android.com/apk/res/android}"
+    launchers = [activity.get(android + "name") for activity in root.iter("activity")
+                 if any(category.get(android + "name") == "android.intent.category.LAUNCHER"
+                        for category in activity.iter("category"))]
+    assert launchers == [".SplashActivity"]  # the splash is the front door now
+
+    splash = (ANDROID / "app/src/main/java/io/github/privne/archicadhub/SplashActivity.kt"
+              ).read_text(encoding="utf-8")
+    for needle in ("ARCHICAD-HUB", "ValueAnimator", "LinearGradient", "BlurMaskFilter",
+                   "ACTION_DOWN", "startActivity(Intent(this, MainActivity::class.java))",
+                   "finish()", "splash_bg"):
+        assert needle in splash, needle
+    assert "postDelayed" not in splash and "Timer" not in splash  # no timer: a finger decides
+    assert "Typeface.createFromAsset" in splash  # the brand typeface travels with the app
+
+    strings = (ANDROID / "app/src/main/res/values/strings.xml").read_text(encoding="utf-8")
+    assert 'Разработано ООО \\"АМП\\"' in strings
+
+    assert (ANDROID / "app/src/main/res/drawable-nodpi/splash_bg.jpg").exists()
+    for font in ("play-bold-subset.ttf", "play-regular-subset.ttf"):
+        assert (ANDROID / "app/src/main/assets/fonts" / font).exists(), font

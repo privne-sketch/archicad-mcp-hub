@@ -2,4 +2,6 @@
 <resources>
     <string name="app_name">Archicad Hub</string>
     <string name="server_title">Компьютер с Archicad</string>
+    <string name="splash_title">ARCHICAD-HUB</string>
+    <string name="splash_developer">Разработано ООО \"АМП\"</string>
 </resources>
