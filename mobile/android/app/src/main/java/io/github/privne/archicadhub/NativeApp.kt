@@ -21,7 +21,12 @@ import org.json.JSONObject
  */
 class NativeApp(private val activity: Activity) {
     private val main = Handler(Looper.getMainLooper())
-    private val demo = DemoServer()
+    private val demo = DemoServer(card())
+
+    /** The test card as a picture: a television opens it without any browser. */
+    private fun card(): ByteArray = runCatching {
+        activity.assets.open("testcard.jpg").use { it.readBytes() }
+    }.getOrDefault(ByteArray(0))
 
     @Volatile
     private var demoActive = false
@@ -75,6 +80,31 @@ class NativeApp(private val activity: Activity) {
     /** Did the television ask for the card yet? The page shows the answer instead of silence. */
     @JavascriptInterface
     fun demoTvStatus(): String = demo.status()
+
+    /** The same card as a JPEG, for a television that is told to open it (DLNA). */
+    @JavascriptInterface
+    fun demoCardUrl(): String? {
+        val address = demo.start() ?: return null
+        return address.replace("/tv", "/card.jpg")
+    }
+
+    /** Every television in the room that can be told to open an address. */
+    @JavascriptInterface
+    fun dlnaTvs(): String = runCatching {
+        Dlna(activity).renderersJson()
+    }.getOrElse { error -> JSONArray().put(JSONObject().put("error", error.message.toString())).toString() }
+
+    /** Tell one television: open this address and play it. */
+    @JavascriptInterface
+    fun dlnaPush(control: String, url: String, mime: String, title: String): String {
+        return try {
+            Dlna(activity).push(control, url, mime, title)
+            JSONObject().put("ok", true).put("answer", "отправлено").toString()
+        } catch (error: Exception) {
+            JSONObject().put("ok", false).put("error", error.message ?: "телевизор не ответил")
+                .toString()
+        }
+    }
 
     /** The television on this Wi-Fi, as SSDP saw it: an answer for the page's «Найти телевизор». */
     @JavascriptInterface

@@ -16,7 +16,7 @@ import java.util.concurrent.atomic.AtomicInteger
  * wired correctly - the television is in the right network and its browser reaches this phone.
  * The card is deliberately plain HTML: a television browser is older than the phone's WebView.
  */
-class DemoServer {
+class DemoServer(private val card: ByteArray = ByteArray(0)) {
 
     private var server: ServerSocket? = null
 
@@ -76,6 +76,7 @@ class DemoServer {
                         "application/json; charset=utf-8",
                     )
                     path == "/frame.svg" -> Pair(SVG.toByteArray(), "image/svg+xml")
+                    path == "/card.jpg" -> Pair(card, "image/jpeg")
                     path == "/favicon.ico" -> Pair(ByteArray(0), "image/x-icon")
                     else -> {
                         hits.incrementAndGet()

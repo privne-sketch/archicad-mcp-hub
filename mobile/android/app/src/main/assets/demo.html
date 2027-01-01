@@ -249,6 +249,11 @@
         <button class="btn" id="pair">Ссылка для телевизора</button>
         <button class="btn ghost" id="copyPair" hidden>Скопировать</button>
       </div>
+      <div class="row">
+        <button class="btn" id="dlnaScan">Найти телевизор</button>
+        <button class="btn gold" id="dlnaPush">Отправить на телевизор</button>
+      </div>
+      <select id="dlnaTv" class="select hidden"></select>
       <div class="hint" id="tvNote"></div>
     </div>
     <div class="section">
@@ -834,6 +839,67 @@ async function tv(action, note) {
     refresh();
   } catch (error) { $("tvNote").textContent = error.message; }
 }
+/* ------------------------------------------------------- DLNA: no address to type */
+let dlnaList = [];
+
+$("dlnaScan").onclick = async () => {
+  if (!window.NativeApp || !window.NativeApp.dlnaTvs) {
+    $("tvNote").textContent = "Поиск телевизора работает в приложении: в браузере адрес придётся ввести.";
+    return;
+  }
+  $("tvNote").textContent = "Ищу телевизор в сети…";
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  try {
+    dlnaList = JSON.parse(window.NativeApp.dlnaTvs() || "[]");
+  } catch (error) { dlnaList = []; }
+  const select = $("dlnaTv");
+  select.innerHTML = dlnaList.map((item) =>
+    '<option value="' + escapeHtml(item.control) + '">' + escapeHtml(item.name) + "</option>"
+  ).join("");
+  select.classList.toggle("hidden", dlnaList.length === 0);
+  $("tvNote").textContent = dlnaList.length
+    ? "Нашёл: " + dlnaList.map((item) => item.name).join(", ") +
+      ". Теперь «Отправить на телевизор» — на телевизоре ничего вводить не нужно."
+    : "Телевизор не отозвался. Проверьте, что он в той же сети, и выключите VPN на телефоне.";
+};
+
+$("dlnaPush").onclick = async () => {
+  if (!window.NativeApp || !window.NativeApp.dlnaPush) {
+    $("tvNote").textContent = "Отправка работает в приложении.";
+    return;
+  }
+  const control = $("dlnaTv").value || (dlnaList[0] && dlnaList[0].control);
+  if (!control) {
+    $("tvNote").textContent = "Сначала найдите телевизор — кнопка «Найти телевизор».";
+    return;
+  }
+  try {
+    const target = await dlnaTarget();
+    const answer = JSON.parse(window.NativeApp.dlnaPush(
+      control, target.url, target.mime, target.title) || "{}");
+    $("tvNote").textContent = answer.ok
+      ? "Отправлено: на телевизоре должна появиться картинка. Если экран остался прежним — " +
+        "телевизор не понимает этот формат, и тогда нужно приложение на ТВ."
+      : "Не получилось: " + answer.error;
+  } catch (error) {
+    $("tvNote").textContent = "Не получилось: " + error.message;
+  }
+};
+
+/* What the television is told to open: the workspace when there is a bridge, the test
+   card when the phone is on its own. */
+async function dlnaTarget() {
+  if (demo.on) {
+    const card = window.NativeApp.demoCardUrl ? window.NativeApp.demoCardUrl() : "";
+    if (!card) throw new Error("телефон не раздаёт тестовую карточку");
+    return {url: card, mime: "image/jpeg", title: "Archicad Hub · тест"};
+  }
+  const pair = await post("/mobile/pair", {});
+  const token = pair.token || "";
+  return {url: location.origin + "/stream.mjpg?token=" + encodeURIComponent(token),
+          mime: "video/x-motion-jpeg", title: "Archicad Hub"};
+}
+
 $("tvStart").onclick = () => tv("start", "Поток запущен: откройте адрес на телевизоре.");
 $("tvProject").onclick = () => tv("project", "Выберите телевизор в панели Windows.");
 $("tvStop").onclick = () => tv("stop", "Поток остановлен.");

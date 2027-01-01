@@ -460,6 +460,13 @@ class Bridge:
             del self._sessions[min(self._sessions, key=lambda key: self._sessions[key][0])]
         return {"ok": True, "token": session, "required": True}
 
+    def pair_token(self, token: str) -> bool:
+        """Spend a pairing token on one request: a player has no cookies to keep."""
+        slot = self._pairs.pop(token or "", None)
+        if not slot:
+            return False
+        return slot[0] > time.time() and slot[1] == self._stamp
+
     def rotate_code(self, code: str) -> None:
         """A new code, and every session and pairing token dies with the old one."""
         self._code = code or ""
@@ -810,9 +817,16 @@ class _Handler(BaseHTTPRequestHandler):
 
     # -------------------------------------------------------------------- input
     def do_GET(self) -> None:  # noqa: N802 - http.server API
-        path = urlparse(self.path).path
+        parsed = urlparse(self.path)
+        path = parsed.path
         public = {"/", "/health", "/status", "/mobile", "/tv", "/demo/tv"}
-        if path not in public and not self._authorized():
+        allowed = path in public or self._authorized()
+        if not allowed and path == "/stream.mjpg":
+            # A television's player fetches the stream without cookies: it shows a pairing
+            # token in the address instead, once.
+            token = parse_qs(parsed.query).get("token", [""])[0]
+            allowed = bool(token) and self.server.bridge.pair_token(token)  # type: ignore[attr-defined]
+        if not allowed:
             self._deny()
             return
         if path == "/":

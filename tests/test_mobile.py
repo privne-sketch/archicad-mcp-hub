@@ -468,6 +468,43 @@ def test_the_test_card_is_public_so_a_television_needs_no_code(locked_bridge):
     assert _raw(base, "/demo/tv")[0] == 200
 
 
+def test_the_phone_can_tell_the_television_to_open_the_picture():
+    """DLNA: the television is told to open an address, so nobody types it."""
+    dlna = (ANDROID / "app/src/main/java/io/github/privne/archicadhub/Dlna.kt"
+            ).read_text(encoding="utf-8")
+    for needle in ("M-SEARCH * HTTP/1.1", "239.255.255.250:1900", "MediaRenderer:1",
+                   "SetAVTransportURI", "AVTransport", "friendlyName", "controlURL",
+                   "SOAPACTION", "DIDL-Lite", "createMulticastLock"):
+        assert needle in dlna, needle
+    app = (ANDROID / "app/src/main/java/io/github/privne/archicadhub/NativeApp.kt"
+           ).read_text(encoding="utf-8")
+    for needle in ("fun dlnaTvs()", "fun dlnaPush(", "fun demoCardUrl()"):
+        assert needle in app, needle
+    server = (ANDROID / "app/src/main/java/io/github/privne/archicadhub/DemoServer.kt"
+              ).read_text(encoding="utf-8")
+    assert '"/card.jpg"' in server and "image/jpeg" in server
+    assert (ANDROID / "app/src/main/assets/testcard.jpg").exists()
+    page = mobile.page()
+    for needle in ('id="dlnaScan"', 'id="dlnaPush"', 'id="dlnaTv"', "/stream.mjpg?token=",
+                   "video/x-motion-jpeg", "dlnaTarget"):
+        assert needle in page, needle
+
+
+def test_the_stream_can_be_opened_with_a_pairing_token():
+    """A television's player has no cookies: it shows a token once instead."""
+    bridge = voicebridge.Bridge(port=0, code="Room-Code-42").start()
+    try:
+        bridge.login("Room-Code-42")
+        token = bridge.issue_pair()
+        assert bridge.pair_token(token) is True
+        assert bridge.pair_token(token) is False  # single use
+        assert bridge.pair_token("nonsense") is False
+        source = Path(voicebridge.__file__).read_text(encoding="utf-8")
+        assert 'path == "/stream.mjpg"' in source and "pair_token(token)" in source
+    finally:
+        bridge.stop()
+
+
 def test_the_app_serves_the_test_card_from_the_phone_itself():
     """With no server at all the phone becomes one for the television."""
     demo = (ANDROID / "app/src/main/java/io/github/privne/archicadhub/DemoServer.kt"
