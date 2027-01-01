@@ -100,12 +100,16 @@ with zipfile.ZipFile(f"{build}/base.apk") as source, \
 PY
 
 echo "• подпись (отладочный ключ)"
-[ -f "$BUILD/debug.keystore" ] || keytool -genkeypair -keystore "$BUILD/debug.keystore" \
+# One key for every build, kept outside the build directory: Android installs a new version
+# over the previous one only when both are signed with the same key.
+KEYSTORE="${ARCHICAD_HUB_KEYSTORE:-$HOME/.archicad-mcp-hub/debug.keystore}"
+mkdir -p "$(dirname "$KEYSTORE")"
+[ -f "$KEYSTORE" ] || keytool -genkeypair -keystore "$KEYSTORE" \
     -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 \
     -validity 10000 -dname "CN=Android Debug,O=Android,C=US" >/dev/null 2>&1
 "$BUILD_TOOLS/zipalign" -f -p 4 "$BUILD/unsigned.apk" "$BUILD/aligned.apk"
 mkdir -p "$ROOT/release"
-"$BUILD_TOOLS/apksigner" sign --ks "$BUILD/debug.keystore" --ks-pass pass:android \
+"$BUILD_TOOLS/apksigner" sign --ks "$KEYSTORE" --ks-pass pass:android \
     --key-pass pass:android --out "$OUT" "$BUILD/aligned.apk"
 "$BUILD_TOOLS/apksigner" verify "$OUT"
 
