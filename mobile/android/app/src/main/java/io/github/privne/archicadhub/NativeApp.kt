@@ -23,6 +23,17 @@ class NativeApp(private val activity: Activity) {
     private val main = Handler(Looper.getMainLooper())
     private val demo = DemoServer()
 
+    @Volatile
+    private var demoActive = false
+
+    /** The application answers this before the page asks: «am I running without a server?». */
+    fun setDemo(active: Boolean) {
+        demoActive = active
+    }
+
+    @JavascriptInterface
+    fun isDemo(): Boolean = demoActive
+
     @JavascriptInterface
     fun openWifiSettings() {
         main.post {
@@ -35,15 +46,20 @@ class NativeApp(private val activity: Activity) {
     @JavascriptInterface
     fun openServerSettings() {
         main.post {
-            activity.startActivity(Intent(activity, ServerActivity::class.java))
+            runCatching {
+                activity.startActivity(Intent(activity, ServerActivity::class.java))
+            }
         }
     }
 
     @JavascriptInterface
     fun copy(text: String) {
         main.post {
-            val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-            clipboard.setPrimaryClip(ClipData.newPlainText("Archicad Hub", text))
+            runCatching {
+                val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE)
+                    as ClipboardManager
+                clipboard.setPrimaryClip(ClipData.newPlainText("Archicad Hub", text))
+            }
         }
     }
 
@@ -59,7 +75,7 @@ class NativeApp(private val activity: Activity) {
     /** The television on this Wi-Fi, as SSDP saw it: an answer for the page's «Найти телевизор». */
     @JavascriptInterface
     fun findTv(): String {
-        val found = Discovery.findTvs()
+        val found = runCatching { Discovery.findTvs() }.getOrDefault(emptyList())
         return JSONObject()
             .put("ssdp", JSONArray(found))
             .put("tv", JSONObject.NULL)

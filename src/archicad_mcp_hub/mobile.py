@@ -650,8 +650,11 @@ function addQuestion(message) {
    a server - the chat answers, the plan renders, the voice speaks and the television gets a
    test card instead of the Archicad desktop. */
 const demo = {
-  /* `?demo=1` lets the application open the page without a server at all. */
-  on: localStorage.getItem("archicad.demo") === "1" || /[?&]demo=1(&|$)/.test(location.search),
+  /* `?demo=1` (a browser) and `NativeApp.isDemo()` (the application) open the page without a
+     server at all; the switch itself is remembered on the phone. */
+  on: localStorage.getItem("archicad.demo") === "1"
+      || /[?&]demo=1(&|$)/.test(location.search)
+      || !!(window.NativeApp && window.NativeApp.isDemo && window.NativeApp.isDemo()),
   stream: false,
   tvUrl: "",
   reply(text) {

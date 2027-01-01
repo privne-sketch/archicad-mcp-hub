@@ -348,7 +348,10 @@ def test_the_app_opens_the_phone_settings_for_the_page():
         assert needle in source, needle
     main = (ANDROID / "app/src/main/java/io/github/privne/archicadhub/MainActivity.kt").read_text(
         encoding="utf-8")
-    assert 'addJavascriptInterface(NativeApp(this), "NativeApp")' in main
+    assert 'addJavascriptInterface(nativeApp, "NativeApp")' in main
+    assert "fun setDemo(active: Boolean)" in (ANDROID / "app/src/main/java/io/github/"
+                                              "privne/archicadhub/NativeApp.kt"
+                                              ).read_text(encoding="utf-8")
 
 
 def _png() -> bytes:
@@ -374,7 +377,7 @@ def test_android_project_is_the_phone_client():
     main = (ANDROID / "app/src/main/java/io/github/privne/archicadhub/MainActivity.kt").read_text(
         encoding="utf-8")
     assert "addJavascriptInterface" in main and "NativeSpeech" in main
-    assert "server.mobileUrl" in main and "demo.html?demo=1" in main
+    assert "server.mobileUrl" in main and "android_asset/demo.html" in main
     assert "SpeechRecognizer" in (ANDROID / "app/src/main/java/io/github/privne/archicadhub/Speech.kt"
                                  ).read_text(encoding="utf-8")
 
@@ -599,3 +602,18 @@ def test_the_bridge_can_speak_tls(tmp_path):
             urllib.request.urlopen(f"http://127.0.0.1:{bridge.port}/health", timeout=10)
     finally:
         bridge.stop()
+
+
+def test_the_app_survives_a_first_start_without_a_server():
+    """The first launch has no address yet: the screen hands over, nothing is half-built."""
+    main = (ANDROID / "app/src/main/java/io/github/privne/archicadhub/MainActivity.kt"
+            ).read_text(encoding="utf-8")
+    # onDestroy() must not touch what onCreate() never made
+    assert "::speech.isInitialized" in main
+    assert "::tts.isInitialized" in main
+    assert "::webView.isInitialized" in main
+    # and the bundled page is opened without a query string, which WebView cannot pass to an asset
+    assert "android_asset/demo.html?demo=1" not in main
+    assert "if (demoActive) return" in main  # a failing page never reloads itself forever
+    assert "NativeApp.isDemo" in (Path(__file__).resolve().parents[1]
+                                  / "src/archicad_mcp_hub/mobile.py").read_text(encoding="utf-8")

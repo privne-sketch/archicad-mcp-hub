@@ -24,9 +24,13 @@ class MainActivity : Activity() {
     private lateinit var webView: WebView
     private lateinit var speech: Speech
     private lateinit var tts: Tts
+    private lateinit var nativeApp: NativeApp
 
     /** The page bundled with the application: demo mode works without any server. */
-    private val demoPage = "file:///android_asset/demo.html?demo=1"
+    private val demoPage = "file:///android_asset/demo.html"
+
+    /** True once the bundled page is on screen: the fallback must never loop on itself. */
+    private var demoActive = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -51,14 +55,7 @@ class MainActivity : Activity() {
                 error: android.webkit.WebResourceError,
             ) {
                 if (!request.isForMainFrame) return
-                runOnUiThread {
-                    Toast.makeText(
-                        this@MainActivity,
-                        "Сервер не отвечает — открыл демо-режим.",
-                        Toast.LENGTH_LONG,
-                    ).show()
-                    view.loadUrl(demoPage)
-                }
+                runOnUiThread { openDemo("Сервер не отвечает — открыл демо-режим.") }
             }
         }
         webView.webChromeClient = object : WebChromeClient() {
@@ -86,14 +83,27 @@ class MainActivity : Activity() {
         )
         webView.addJavascriptInterface(NativeSpeech(speech), "NativeSpeech")
         webView.addJavascriptInterface(NativeTts(tts), "NativeTts")
-        webView.addJavascriptInterface(NativeApp(this), "NativeApp")
+        nativeApp = NativeApp(this)
+        webView.addJavascriptInterface(nativeApp, "NativeApp")
 
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) !=
             PackageManager.PERMISSION_GRANTED
         ) {
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), MICROPHONE_REQUEST)
         }
-        webView.loadUrl(if (demoOnly || server == null) demoPage else server.mobileUrl)
+        if (demoOnly || server == null) openDemo(null) else webView.loadUrl(server.mobileUrl)
+    }
+
+    /**
+     * The bundled page, in demo mode. The page itself has no query string to read - WebView
+     * does not pass one to an asset - so the application tells it through `NativeApp.isDemo()`.
+     */
+    private fun openDemo(toast: String?) {
+        if (demoActive) return
+        demoActive = true
+        if (::nativeApp.isInitialized) nativeApp.setDemo(true)
+        toast?.let { Toast.makeText(this, it, Toast.LENGTH_LONG).show() }
+        if (::webView.isInitialized) webView.loadUrl(demoPage)
     }
 
     override fun onRequestPermissionsResult(
@@ -110,9 +120,10 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
-        speech.destroy()
-        tts.destroy()
-        webView.destroy()
+        // Nothing is created when the screen hands over to the server settings: check first.
+        if (::speech.isInitialized) speech.destroy()
+        if (::tts.isInitialized) tts.destroy()
+        if (::webView.isInitialized) webView.destroy()
         super.onDestroy()
     }
 
