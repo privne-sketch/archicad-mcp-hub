@@ -8,19 +8,23 @@ import java.net.URL
 /**
  * The computer where Archicad, the MCP server and the AI client run.
  *
- * The phone joins the same Wi-Fi and talks to the bridge on it; the address is typed once and
- * kept in the preferences. Nothing else is configured on the phone: the plan, the policy and the
- * model all live on the computer.
+ * It may be far away - in another country, behind a static address - so the phone stores one
+ * address and nothing else: the plan, the policy and the model all live on that machine. The
+ * address may be a bare host (``archicad.example.com``), a host with a port, or a full ``https://`` URL
+ * when a certificate is in front of the bridge.
  */
-data class Server(val host: String, val port: Int) {
+data class Server(val scheme: String, val host: String, val port: Int) {
 
-    val base: String get() = "http://$host:$port"
+    val base: String get() = "$scheme://$host:$port"
 
     /** The page the WebView opens: the whole phone client. */
     val mobileUrl: String get() = "$base/mobile"
 
+    /** The address as a person would type it, for the settings screen. */
+    val display: String get() = "$scheme://$host:$port"
+
     /** One request, so the settings screen can say «связь есть» before saving. */
-    fun health(timeoutMs: Int = 4000): Boolean {
+    fun health(timeoutMs: Int = 8000): Boolean {
         return runCatching {
             val connection = URL("$base/health").openConnection() as HttpURLConnection
             connection.connectTimeout = timeoutMs
@@ -32,22 +36,36 @@ data class Server(val host: String, val port: Int) {
 
     companion object {
         private const val PREFS = "archicad_hub"
-        private const val KEY_HOST = "server_host"
-        private const val KEY_PORT = "server_port"
+        private const val KEY_URL = "server_url"
         const val DEFAULT_PORT = 8766
+
+        /** Parse what the user typed: a full URL, a host with a port, or just a host. */
+        fun parse(text: String): Server? {
+            var value = text.trim()
+            if (value.isEmpty()) return null
+            val scheme = when {
+                value.startsWith("https://", ignoreCase = true) -> "https"
+                value.startsWith("http://", ignoreCase = true) -> "http"
+                else -> ""
+            }
+            if (scheme.isNotEmpty()) value = value.substringAfter("://")
+            value = value.trimEnd('/').substringBefore('/')
+            val hasPort = value.count { it == ':' } == 1 && value.substringAfter(':').all { it.isDigit() }
+            val host = if (hasPort) value.substringBefore(':') else value
+            val port = if (hasPort) value.substringAfter(':').toIntOrNull() ?: DEFAULT_PORT else DEFAULT_PORT
+            if (host.isEmpty()) return null
+            return Server(scheme.ifEmpty { "http" }, host, port)
+        }
 
         fun load(context: Context): Server? {
             val prefs: SharedPreferences = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            val host = prefs.getString(KEY_HOST, "")?.trim().orEmpty()
-            val port = prefs.getInt(KEY_PORT, DEFAULT_PORT)
-            return if (host.isEmpty()) null else Server(host, port)
+            return parse(prefs.getString(KEY_URL, "") ?: "")
         }
 
         fun save(context: Context, server: Server) {
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 .edit()
-                .putString(KEY_HOST, server.host.trim())
-                .putInt(KEY_PORT, server.port)
+                .putString(KEY_URL, server.display)
                 .apply()
         }
     }

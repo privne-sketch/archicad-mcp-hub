@@ -30,6 +30,7 @@ import inspect
 import io
 import json
 import os
+import sys
 import time
 from collections import Counter
 from pathlib import Path
@@ -1852,8 +1853,29 @@ def skill_resource(name: str) -> str:
 # --------------------------------------------------------------------------- #
 # Entrypoint
 # --------------------------------------------------------------------------- #
+def _autostart_bridge() -> None:
+    """Start the voice bridge with the server when the desk is far away.
+
+    ``ARCHICAD_MCP_BRIDGE=auto`` is written into the client config by ``archicad-hub setup
+    --bridge``: the phone and the TV then reach the bridge as soon as the AI client starts the
+    server, without anyone at the server's keyboard.
+    """
+    if os.environ.get("ARCHICAD_MCP_BRIDGE", "").strip().casefold() not in ("auto", "on", "1", "yes"):
+        return
+    if os.environ.get("ARCHICAD_MCP_VOICE", "1").strip() == "0":
+        return
+    os.environ.setdefault("ARCHICAD_MCP_VOICE_HOST", "0.0.0.0")
+    try:
+        url = voice_module.ensure_bridge()
+    except Exception as exc:  # noqa: BLE001 - a missing bridge must not stop the MCP server
+        print(f"archicad-mcp-hub: voice bridge not started ({exc})", file=sys.stderr)
+        return
+    print(f"archicad-mcp-hub: voice bridge at {url}", file=sys.stderr)
+
+
 def main() -> None:
     """Run the server. Transport and port come from the environment or CLI."""
+    _autostart_bridge()
     transport = os.environ.get("ARCHICAD_MCP_TRANSPORT", "stdio")
     if transport in ("sse", "streamable-http"):
         mcp.run(
@@ -2193,6 +2215,9 @@ def archicad_tv_status(mac: str = "") -> dict:
     bridge = voice_module._bridge
     bridge_status = bridge.status() if bridge is not None else {"running": False, "bridge": None}
     addresses = tv_module.lan_addresses()
+    public = os.environ.get("ARCHICAD_MCP_PUBLIC_HOST", "").strip()
+    if public:
+        addresses = [public] + [address for address in addresses if address != public]
     wanted = mac or os.environ.get(tv_module.TV_MAC_ENV, "")
     found = tv_module.find_tv(_arp_table(), wanted)
     port = int(os.environ.get("ARCHICAD_MCP_VOICE_PORT", "8766"))

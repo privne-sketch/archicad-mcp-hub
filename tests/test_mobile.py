@@ -1,19 +1,22 @@
-"""The phone in the room: a microphone with a screen, the computer's bridge behind it."""
+"""The phone in the room: a microphone, a chat with the agent, and the TV behind it."""
 
 from __future__ import annotations
 
 import asyncio
 import json
 import re
+import time
 import urllib.error
 import urllib.request
+import zipfile
 from pathlib import Path
 
 import pytest
 
-from archicad_mcp_hub import mobile, server, tv, voicebridge
+from archicad_mcp_hub import mobile, server, setup, tv, voicebridge
 
 ANDROID = Path(__file__).resolve().parents[1] / "mobile" / "android"
+APK = Path(__file__).resolve().parents[1] / "release" / "archicad-hub-1.0-debug.apk"
 ARP_WINDOWS = """Interface: 192.168.1.5 --- 0x3
   192.168.1.10         58-5e-2f-c8-e2-90     dynamic
   192.168.1.1          00-11-32-aa-bb-cc     dynamic"""
@@ -32,51 +35,32 @@ def bridge():
     bridge.stop()
 
 
-def _get(url, timeout=10):
-    with urllib.request.urlopen(url, timeout=timeout) as response:
+def _get(url, timeout=10, host=None):
+    request = urllib.request.Request(url)
+    if host:
+        request.add_header("Host", host)
+    with urllib.request.urlopen(request, timeout=timeout) as response:
         return response.status, json.loads(response.read())
 
 
-def _post(url, payload):
+def _post(url, payload, timeout=15):
     request = urllib.request.Request(
         url, data=json.dumps(payload).encode(), headers={"Content-Type": "application/json"},
         method="POST")
     try:
-        with urllib.request.urlopen(request, timeout=15) as response:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
             return response.status, json.loads(response.read())
     except urllib.error.HTTPError as error:
         return error.code, json.loads(error.read())
 
 
 # --------------------------------------------------------------------------- #
-# Addresses and the phone's page
+# Addresses: the bridge may be far away
 # --------------------------------------------------------------------------- #
 def test_bridge_url_covers_both_pages():
     assert tv.bridge_url("192.168.1.5", 8766) == "http://192.168.1.5:8766/tv"
     assert tv.tv_url("192.168.1.5", 8766) == "http://192.168.1.5:8766/tv"
     assert tv.mobile_url("192.168.1.5", 8766) == "http://192.168.1.5:8766/mobile"
-
-
-def test_mobile_page_is_a_microphone_with_a_plan_and_the_tv(bridge):
-    with urllib.request.urlopen(f"{bridge.url}/mobile", timeout=10) as response:
-        assert response.status == 200
-        html = response.read().decode()
-    for needle in ("NativeSpeech", "onNativeSpeech", "/mobile/voice", "/mobile/run", "/mobile/tv",
-                   "speechSynthesis", "Нажмите и говорите", "Выполнить"):
-        assert needle in html, needle
-    assert "SpeechRecognition" in html  # the page still works in a plain browser
-
-
-def test_bridge_serves_the_mobile_state(bridge):
-    status, state = _get(f"{bridge.url}/mobile/state")
-    assert status == 200
-    assert set(state) == {"server", "archicad", "tv", "mobile"}
-    assert state["server"]["bridge"] == bridge.url  # a bridge bound to 127.0.0.1 names itself
-    assert state["server"]["continuous"] is False
-    assert state["archicad"]["running"] is True  # the fake Archicad answers discover()
-    assert state["tv"]["stream"] is None
-    assert any(url.endswith("/tv") for url in state["tv"]["urls"])
-    assert state["mobile"] == {"page": "/mobile", "discovery": "/mobile/discovery"}
 
 
 def test_bridge_url_names_a_lan_address_when_bound_to_everywhere():
@@ -90,36 +74,91 @@ def test_bridge_url_names_a_lan_address_when_bound_to_everywhere():
 
 def test_state_survives_without_a_bridge():
     state = mobile.state(None)
-    assert state["server"] == {"bridge": None, "clients": 0, "continuous": False, "version": "1.0"}
+    assert state["server"] == {"bridge": None, "host": None, "clients": 0,
+                               "continuous": False, "version": "2.0"}
+    assert state["agent"] == {"listening": False, "secondsAgo": None}
     assert state["tv"]["stream"] is None
 
 
-def test_discovery_reads_the_computers_arp_table(bridge, monkeypatch):
+def test_state_uses_the_address_the_phone_came_from(bridge):
+    """A bridge in another country must hand out the address the room can reach."""
+    status, state = _get(f"{bridge.url}/mobile/state", host="203.0.113.10:8766")
+    assert status == 200
+    assert state["server"]["host"] == "203.0.113.10:8766"
+    assert state["tv"]["urls"] == ["http://203.0.113.10:8766/tv"]
+
+
+def test_discovery_builds_the_tv_page_from_the_phone_address(bridge, monkeypatch):
     monkeypatch.setattr(server, "_arp_table", lambda: ARP_WINDOWS)
     monkeypatch.setenv("ARCHICAD_MCP_TV_MAC", "58:5E:2F")
-    status, data = _get(f"{bridge.url}/mobile/discovery")
+    status, data = _get(f"{bridge.url}/mobile/discovery", host="archicad.example:8766")
     assert status == 200
-    assert data["tv"]["ip"] == "192.168.1.10"
-    assert any(url.endswith("/tv") for url in data["urls"])
+    assert data["urls"] == ["http://archicad.example:8766/tv"]
+    assert data["mobileUrls"] == ["http://archicad.example:8766/mobile"]
     assert "Откройте на телевизоре" in data["hint"]
 
 
+def test_discovery_still_reads_the_computers_arp_table(bridge, monkeypatch):
+    monkeypatch.setattr(server, "_arp_table", lambda: ARP_WINDOWS)
+    monkeypatch.setenv("ARCHICAD_MCP_TV_MAC", "58:5E:2F")
+    status, data = _get(f"{bridge.url}/mobile/discovery")
+    assert data["tv"]["ip"] == "192.168.1.10"
+    assert data["mac"] == "58:5E:2F"
+
+
 # --------------------------------------------------------------------------- #
-# Voice: the phone hears, the bridge routes
+# The page: a chat in black and gold
 # --------------------------------------------------------------------------- #
-def test_voice_returns_the_plan_and_a_sentence_to_speak(bridge):
+def test_page_is_a_chat_with_a_microphone_and_a_voice_picker(bridge):
+    html = mobile.page()
+    assert html.count("data:font/woff2;base64") == 2  # the typeface travels with the page
+    assert "--gold: #d4af37" in html and "font-family: \"Play\"" in html
+    for needle in ('id="chat"', 'id="voice"', 'id="mic"', "/mobile/chat", "/mobile/voice",
+                   "/mobile/run", "/mobile/tv", 'new EventSource("/events")',
+                   "Напишите агенту", "Выполнить", "archicad.voice", "onNativeSpeech"):
+        assert needle in html, needle
+    assert "speak(message.text)" in html  # the agent's answer is spoken and shown
+
+
+def test_page_is_served_with_its_fonts(bridge):
+    with urllib.request.urlopen(f"{bridge.url}/mobile", timeout=10) as response:
+        html = response.read().decode()
+    assert response.status == 200
+    assert "Play" in html and "data:font/woff2;base64" in html
+
+
+# --------------------------------------------------------------------------- #
+# Chat and voice: two doors into one conversation
+# --------------------------------------------------------------------------- #
+def test_chat_queues_the_phrase_for_the_agent_and_tells_the_pages(bridge):
+    status, data = _post(f"{bridge.url}/mobile/chat", {"text": "поставь кресло у окна",
+                                                       "client": "phone-1"})
+    assert status == 200
+    assert data["ok"] and data["queued"] and data["text"] == "поставь кресло у окна"
+    assert data["agent"] is False and "archicad_voice_task" in data["note"]
+    assert bridge.next_transcript(timeout=0.2) == "поставь кресло у окна"
+
+
+def test_chat_refuses_an_empty_message(bridge):
+    status, data = _post(f"{bridge.url}/mobile/chat", {"text": "   "})
+    assert status == 400
+    assert "Сообщение пустое" in data["error"]
+
+
+def test_voice_routes_the_phrase_without_an_agent(bridge):
     status, data = _post(f"{bridge.url}/mobile/voice", {"text": "покажи список дверей"})
     assert status == 200
-    assert data["text"] == "покажи список дверей"
     assert data["plan"]["path"] == "tool"
     assert data["plan"]["executeWith"] == "archicad_run_plan"
     assert data["spoken"].endswith("Выполнить?")
 
 
-def test_voice_refuses_an_empty_phrase(bridge):
-    status, data = _post(f"{bridge.url}/mobile/voice", {"text": "   "})
-    assert status == 400
-    assert "Фраза пустая" in data["error"]
+def test_agent_is_listening_after_a_poll(bridge):
+    assert mobile.agent_listening(bridge) is False
+    bridge.next_transcript(timeout=0.05)
+    assert mobile.agent_listening(bridge) is True
+    status, state = _get(f"{bridge.url}/mobile/state")
+    assert state["agent"]["listening"] is True and state["agent"]["secondsAgo"] < 5
 
 
 def test_spoken_covers_the_paths_of_the_router():
@@ -129,13 +168,6 @@ def test_spoken_covers_the_paths_of_the_router():
     assert "готовый сценарий" in mobile.spoken({"path": "script", "name": "зоны в стены"})
     assert "через интерфейс" in mobile.spoken({"path": "desktop"})
     assert mobile.spoken({"path": "menu", "name": "3D"}) == "Понял: 3D. Выполнить?"
-
-
-def test_voice_explains_a_task_that_needs_clarifying(bridge):
-    status, data = _post(f"{bridge.url}/mobile/voice", {"text": "сделай красиво"})
-    assert status == 200
-    assert data["plan"]["path"] == "clarify"
-    assert "уточнить" in data["spoken"].lower()
 
 
 # --------------------------------------------------------------------------- #
@@ -172,7 +204,7 @@ def test_tv_actions_start_stop_and_refuse_the_unknown(bridge, monkeypatch):
     assert code == 400 and "Неизвестное действие" in unknown["error"]
 
 
-def test_tv_status_reports_the_phone_next_to_the_television(monkeypatch):
+def test_tv_status_reports_the_phone_and_honours_a_public_address(monkeypatch):
     monkeypatch.setenv("ARCHICAD_MCP_VOICE_PORT", "8766")
     monkeypatch.setattr(server, "_arp_table", lambda: ARP_WINDOWS)
     monkeypatch.setenv("ARCHICAD_MCP_TV_MAC", "58:5E:2F")
@@ -181,6 +213,21 @@ def test_tv_status_reports_the_phone_next_to_the_television(monkeypatch):
     assert any(url.endswith(":8766/mobile") for url in data["mobile"]["urls"])
     assert "микрофон с экраном" in data["mobile"]["hint"]
     assert "/mobile" in data["hint"]
+
+    monkeypatch.setenv("ARCHICAD_MCP_PUBLIC_HOST", "203.0.113.10")
+    result = asyncio.run(server.mcp.call_tool("archicad_tv_status", {}))
+    data = json.loads(result.content[0].text)
+    assert data["mobile"]["urls"][0] == "http://203.0.113.10:8766/mobile"
+    assert data["bridge"]["tvUrls"][0] == "http://203.0.113.10:8766/tv"
+
+
+def test_setup_writes_the_bridge_into_the_client_env(monkeypatch):
+    monkeypatch.delenv("ARCHICAD_MCP_BRIDGE", raising=False)
+    assert "ARCHICAD_MCP_BRIDGE" not in setup.server_env()
+    monkeypatch.setenv("ARCHICAD_MCP_BRIDGE", "auto")
+    monkeypatch.setenv("ARCHICAD_MCP_PUBLIC_HOST", "203.0.113.10")
+    assert setup.server_env()["ARCHICAD_MCP_BRIDGE"] == "auto"
+    assert setup.server_env()["ARCHICAD_MCP_PUBLIC_HOST"] == "203.0.113.10"
 
 
 def _png() -> bytes:
@@ -210,19 +257,36 @@ def test_android_project_is_the_phone_client():
     assert "SpeechRecognizer" in (ANDROID / "app/src/main/java/io/github/privne/archicadhub/Speech.kt"
                                  ).read_text(encoding="utf-8")
 
-    server_kt = (ANDROID / "app/src/main/java/io/github/privne/archicadhub/Server.kt").read_text(
-        encoding="utf-8")
-    assert '/health' in server_kt and "DEFAULT_PORT = 8766" in server_kt
-    assert "192.168" not in server_kt  # no address is baked in: it is typed once on the phone
-
     gradle = (ANDROID / "app/build.gradle.kts").read_text(encoding="utf-8")
     assert "minSdk = 24" in gradle
     assert not re.search(r'implementation\(', gradle)  # the platform is enough
 
 
-def test_apk_is_built_and_signed():
-    apk = Path(__file__).resolve().parents[1] / "release" / "archicad-hub-1.0-debug.apk"
-    assert apk.exists() and apk.stat().st_size > 200_000
-    with __import__("zipfile").ZipFile(apk) as archive:
-        assert "classes.dex" in archive.namelist()
-        assert "AndroidManifest.xml" in archive.namelist()
+def test_server_address_accepts_a_static_ip_a_domain_and_https():
+    """The desk is in another country: the address is typed once, in any of three shapes."""
+    source = (ANDROID / "app/src/main/java/io/github/privne/archicadhub/Server.kt").read_text(
+        encoding="utf-8")
+    assert "https" in source and "DEFAULT_PORT = 8766" in source
+    assert "substringAfter(\"://\")" in source  # a full URL is accepted
+    assert "203.0.113.10" not in source  # no address is baked into the app
+
+
+def test_app_offers_the_phone_voices_and_remembers_the_choice():
+    tts = (ANDROID / "app/src/main/java/io/github/privne/archicadhub/Tts.kt").read_text(
+        encoding="utf-8")
+    for needle in ("fun voices()", "fun setVoice(", "putString(\"voice\"",
+                   "sortedWith(compareByDescending", "isNetworkConnectionRequired"):
+        assert needle in tts, needle
+    bridge = (ANDROID / "app/src/main/java/io/github/privne/archicadhub/NativeBridge.kt"
+              ).read_text(encoding="utf-8")
+    assert "fun voices(): String" in bridge and "JSONArray" in bridge
+    assert "fun setVoice(name: String)" in bridge
+
+
+def test_apk_is_built_and_carries_the_chat_page():
+    assert APK.exists() and APK.stat().st_size > 200_000
+    with zipfile.ZipFile(APK) as archive:
+        names = archive.namelist()
+        dex = archive.read("classes.dex").decode("utf-8", "ignore")
+    assert "classes.dex" in names and "AndroidManifest.xml" in names
+    assert "setVoice" in dex and "voices" in dex

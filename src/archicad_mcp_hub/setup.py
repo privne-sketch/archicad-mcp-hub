@@ -60,6 +60,11 @@ def launch_command() -> LaunchCommand:
     return LaunchCommand(sys.executable, ["-m", "archicad_mcp_hub"])
 
 
+# The bridge settings travel with the client config: a server in another country has nobody
+# at the keyboard to start the bridge by hand, so it must come up with the MCP server itself.
+BRIDGE_KEYS = ("ARCHICAD_MCP_BRIDGE", "ARCHICAD_MCP_VOICE_PORT", "ARCHICAD_MCP_PUBLIC_HOST")
+
+
 def server_env() -> dict:
     env = {
         "ARCHICAD_MCP_MODE": os.environ.get("ARCHICAD_MCP_MODE", "confirm-writes"),
@@ -67,6 +72,9 @@ def server_env() -> dict:
     }
     if os.environ.get("ARCHICAD_MCP_HOST"):
         env["ARCHICAD_MCP_HOST"] = os.environ["ARCHICAD_MCP_HOST"]
+    for key in BRIDGE_KEYS:
+        if os.environ.get(key):
+            env[key] = os.environ[key]
     return env
 
 

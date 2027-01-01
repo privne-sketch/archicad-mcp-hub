@@ -313,6 +313,8 @@ class Bridge:
         self._devices: dict[str, dict[str, Any]] = {}
         self._continuous = False
         self._device_id = ""
+        # When an agent last asked for a phrase: the phone shows «агент слушает» from this.
+        self._last_poll = 0.0
 
     # ---------------------------------------------------------------- lifecycle
     def start(self) -> Bridge:
@@ -403,6 +405,7 @@ class Bridge:
                 f"No browser page is connected. Open {self.url} in Chrome or Edge, "
                 "allow the microphone, then try again."
             )
+        self._last_poll = time.time()
         request_id = request_id or uuid.uuid4().hex
         done: threading.Event = threading.Event()
         slot: dict[str, Any] = {"text": ""}
@@ -426,6 +429,7 @@ class Bridge:
                 f"No browser page is connected. Open {self.url} in Chrome or Edge, "
                 "allow the microphone, then try again."
             )
+        self._last_poll = time.time()
         request_id = request_id or uuid.uuid4().hex
         done: threading.Event = threading.Event()
         slot: dict[str, Any] = {"text": ""}
@@ -514,7 +518,12 @@ class Bridge:
         if text and text.strip():
             self._transcripts.put(text.strip())
 
+    def publish_chat(self, role: str, text: str, client: str = "") -> int:
+        """Show a conversation line on every open page (the TV and the other phones)."""
+        return self._publish({"type": "chat", "role": role, "text": text, "from": client or None})
+
     def next_transcript(self, timeout: float = 1.0) -> str | None:
+        self._last_poll = time.time()
         try:
             return self._transcripts.get(timeout=max(0.05, timeout))
         except queue.Empty:
@@ -617,15 +626,19 @@ class _Handler(BaseHTTPRequestHandler):
         elif path == "/mobile":
             from . import mobile as mobile_module
 
-            self._page(mobile_module.PAGE.encode("utf-8"))
+            self._page(mobile_module.page().encode("utf-8"))
         elif path == "/mobile/state":
             from . import mobile as mobile_module
 
-            self._json(200, mobile_module.state(self.server.bridge))  # type: ignore[attr-defined]
+            self._json(200, mobile_module.state(  # type: ignore[attr-defined]
+                self.server.bridge, self.headers.get("Host", ""),
+                self.headers.get("X-Forwarded-Proto", "")))
         elif path == "/mobile/discovery":
             from . import mobile as mobile_module
 
-            self._json(200, mobile_module.discovery())
+            self._json(200, mobile_module.discovery(
+                host=self.headers.get("Host", ""),
+                scheme=self.headers.get("X-Forwarded-Proto", "")))
         elif path == "/next":
             timeout = float(parse_qs(urlparse(self.path).query).get("timeout", ["1"])[0])
             self._json(200, {"text": self.server.bridge.next_transcript(timeout)})  # type: ignore[attr-defined]
@@ -663,6 +676,15 @@ class _Handler(BaseHTTPRequestHandler):
                                            payload.get("id")))
             elif path == "/devices":
                 self._json(200, {"devices": bridge.report_devices(payload.get("devices") or [])})
+            elif path == "/mobile/chat":
+                from . import mobile as mobile_module
+
+                try:
+                    self._json(200, mobile_module.chat(
+                        bridge, str(payload.get("text", "")),
+                        str(payload.get("client", ""))))
+                except mobile_module.MobileError as exc:
+                    self._json(400, {"ok": False, "error": str(exc)})
             elif path == "/mobile/voice":
                 from . import mobile as mobile_module
 

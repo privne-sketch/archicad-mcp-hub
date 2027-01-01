@@ -155,19 +155,23 @@ def find_tv(arp_text: str, mac: str = "") -> dict[str, Any]:
                     "он в той же Wi-Fi сети."}
 
 
-def bridge_url(host: str, port: int, page: str = "/tv") -> str:
-    """Any page of the bridge: ``/tv`` for the television, ``/mobile`` for the phone."""
-    return f"http://{host}:{int(port)}{page}"
+def bridge_url(host: str, port: int, page: str = "/tv", scheme: str = "http") -> str:
+    """Any page of the bridge: ``/tv`` for the television, ``/mobile`` for the phone.
+
+    ``scheme`` is ``https`` when a certificate sits in front of the bridge, which is the sane way
+    to publish it on the internet.
+    """
+    return f"{scheme}://{host}:{int(port)}{page}"
 
 
-def tv_url(host: str, port: int) -> str:
+def tv_url(host: str, port: int, scheme: str = "http") -> str:
     """The page to open in the TV's browser."""
-    return bridge_url(host, port, "/tv")
+    return bridge_url(host, port, "/tv", scheme)
 
 
-def mobile_url(host: str, port: int) -> str:
+def mobile_url(host: str, port: int, scheme: str = "http") -> str:
     """The page to open on the phone: the same bridge, its microphone and its screen."""
-    return bridge_url(host, port, "/mobile")
+    return bridge_url(host, port, "/mobile", scheme)
 
 
 # --------------------------------------------------------------------------- #

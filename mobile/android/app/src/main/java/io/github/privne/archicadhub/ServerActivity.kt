@@ -4,7 +4,6 @@ import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
 import android.text.InputType
-import android.view.View
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -17,15 +16,14 @@ import java.net.URL
 /**
  * «Where is the computer?» - typed once, then remembered.
  *
- * The screen asks for the address of the computer with Archicad and checks it against the
- * bridge's `/health` before saving, so a typo does not turn into a silent dark screen. The TV is
- * looked for from two sides: SSDP from the phone and the computer's own ARP table through
- * `/mobile/discovery`.
+ * The address may be a static IP in another country, a domain with a certificate, or a host on
+ * the room's own network; the screen accepts all three, checks the bridge's `/health` before
+ * saving and says plainly when nothing answers. The TV is looked for from the phone itself (SSDP)
+ * and through the bridge, so the address it prints is one the television can open too.
  */
 class ServerActivity : Activity() {
 
-    private lateinit var host: EditText
-    private lateinit var port: EditText
+    private lateinit var address: EditText
     private lateinit var status: TextView
     private lateinit var tvList: TextView
 
@@ -37,23 +35,13 @@ class ServerActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(32, 32, 32, 32)
         }
-        root.addView(label("Компьютер с Archicad (IP в сети)"))
-        host = EditText(this).apply {
-            hint = "192.168.1.10"
-            inputType = InputType.TYPE_CLASS_TEXT
+        root.addView(label("Компьютер с Archicad — адрес моста"))
+        address = EditText(this).apply {
+            hint = "203.0.113.10  ·  archicad.example.com  ·  https://…:8766"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
         }
-        root.addView(host)
-        root.addView(label("Порт моста"))
-        port = EditText(this).apply {
-            hint = Server.DEFAULT_PORT.toString()
-            inputType = InputType.TYPE_CLASS_NUMBER
-        }
-        root.addView(port)
-        Server.load(this)?.let { saved ->
-            host.setText(saved.host)
-            port.setText(saved.port.toString())
-        }
-        if (port.text.isNullOrBlank()) port.setText(Server.DEFAULT_PORT.toString())
+        root.addView(address)
+        Server.load(this)?.let { saved -> address.setText(saved.display) }
 
         status = label("")
         root.addView(status)
@@ -67,13 +55,14 @@ class ServerActivity : Activity() {
         setContentView(ScrollView(this).apply { addView(root) })
     }
 
-    private fun server(): Server = Server(
-        host.text.toString().trim(),
-        port.text.toString().trim().toIntOrNull() ?: Server.DEFAULT_PORT,
-    )
+    private fun server(): Server? = Server.parse(address.text.toString())
 
     private fun checkServer() {
         val target = server()
+        if (target == null) {
+            status.text = "Введите адрес: IP, домен или полный URL с портом."
+            return
+        }
         status.text = "Проверяю ${target.base} …"
         Thread {
             val ok = target.health()
@@ -81,15 +70,20 @@ class ServerActivity : Activity() {
                 status.text = if (ok) {
                     "Связь есть: ${target.mobileUrl}"
                 } else {
-                    "Компьютер не отвечает. Запущен ли мост (archicad-hub tv) и тот ли адрес?"
+                    "Компьютер не отвечает. Проверьте адрес, порт ${target.port} и то, что мост " +
+                        "запущен (ARCHICAD_MCP_BRIDGE=auto или archicad-hub mobile)."
                 }
             }
         }.start()
     }
 
-    /** The TV from two sides: SSDP from this phone, the ARP table from the computer. */
+    /** The TV from two sides: SSDP from this phone, the bridge's own answer for the TV page. */
     private fun findTv() {
         val target = server()
+        if (target == null) {
+            tvList.text = "Сначала введите адрес компьютера."
+            return
+        }
         tvList.text = "Ищу телевизор в сети…"
         Thread {
             val ssdp = Discovery.findTvs()
@@ -104,7 +98,7 @@ class ServerActivity : Activity() {
                 if (fromBridge != null) {
                     val tv = fromBridge.optJSONObject("tv")
                     lines += if (tv != null) {
-                        "ARP (с компьютера): ${tv.optString("ip")} ${tv.optString("mac")}"
+                        "ARP (у моста): ${tv.optString("ip")} ${tv.optString("mac")}"
                     } else {
                         "ARP: телевизор не найден, кандидатов " +
                             (fromBridge.optJSONArray("candidates")?.length() ?: 0)
@@ -115,7 +109,7 @@ class ServerActivity : Activity() {
                         }
                     }
                 } else {
-                    lines += "ARP: мост не ответил на /mobile/discovery."
+                    lines += "Мост не ответил на /mobile/discovery."
                 }
                 tvList.text = lines.joinToString("\n")
             }
@@ -125,15 +119,15 @@ class ServerActivity : Activity() {
     private fun discoveryJson(server: Server): JSONObject? {
         val connection = URL("${server.base}/mobile/discovery")
             .openConnection() as HttpURLConnection
-        connection.connectTimeout = 4000
-        connection.readTimeout = 6000
+        connection.connectTimeout = 8000
+        connection.readTimeout = 12000
         return connection.inputStream.bufferedReader().use { reader -> JSONObject(reader.readText()) }
     }
 
     private fun save() {
         val target = server()
-        if (target.host.isEmpty()) {
-            status.text = "Введите адрес компьютера."
+        if (target == null) {
+            status.text = "Введите адрес: IP, домен или полный URL с портом."
             return
         }
         Server.save(this, target)

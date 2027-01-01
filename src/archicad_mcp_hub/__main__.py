@@ -46,6 +46,10 @@ def build_parser() -> argparse.ArgumentParser:
     setup = sub.add_parser("setup", help="Register the server with an MCP client")
     setup.add_argument("clients", nargs="*", default=[], help="codex chatgpt claude cursor vscode windsurf gemini")
     setup.add_argument("--all", action="store_true", help="Configure every supported client")
+    setup.add_argument("--bridge", action="store_true",
+                       help="Also start the voice bridge with the server (a desk in another room)")
+    setup.add_argument("--public-host", default="",
+                       help="Static address or domain the phone and the TV reach the bridge at")
 
     sub.add_parser("doctor", help="Check Python, catalogue, Archicad, desktop, plan sheets, voice and client configs")
 
@@ -116,7 +120,14 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.command == "setup":
+        import os
+
         from . import setup as setup_module
+
+        if args.bridge:
+            os.environ["ARCHICAD_MCP_BRIDGE"] = "auto"
+        if args.public_host:
+            os.environ["ARCHICAD_MCP_PUBLIC_HOST"] = args.public_host
         clients = setup_module.CLIENTS if args.all else (args.clients or ["codex"])
         for client in clients:
             if client not in setup_module.CLIENTS:
@@ -176,7 +187,9 @@ def main(argv: list[str] | None = None) -> int:
         voice_module.ensure_bridge()
         port = voice_module.port()
         print(f"Мост: {voice_module._bridge.url}")
-        for address in tv_module.lan_addresses():
+        public = os.environ.get("ARCHICAD_MCP_PUBLIC_HOST", "").strip()
+        addresses = ([public] if public else []) + tv_module.lan_addresses()
+        for address in addresses:
             print(f"Телефон (микрофон и план): {tv_module.mobile_url(address, port)}")
             print(f"Телевизор (поток Archicad): {tv_module.tv_url(address, port)}")
         print("Мост работает: Ctrl+C — остановить.")
