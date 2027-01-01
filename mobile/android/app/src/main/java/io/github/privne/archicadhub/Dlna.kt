@@ -63,14 +63,30 @@ class Dlna(private val context: Context) {
         }
     }
 
-    /** «Open this and play it»: two commands, and the television does the rest. */
-    fun push(control: String, url: String, mime: String, title: String) {
-        val metadata = metadata(url, mime, title)
-        soap(control, "SetAVTransportURI",
-            "<InstanceID>0</InstanceID>" +
-                "<CurrentURI>${escape(url)}</CurrentURI>" +
-                "<CurrentURIMetaData>${escape(metadata)}</CurrentURIMetaData>")
-        soap(control, "Play", "<InstanceID>0</InstanceID><Speed>1</Speed>")
+    /**
+     * «Open this and play it». Renderers disagree about what a valid request is - some want
+     * the metadata filled in, some refuse anything they cannot parse - so the phone tries the
+     * plain request first and the described one second, and keeps every refusal it got.
+     */
+    fun push(control: String, url: String, mime: String, title: String): String {
+        val complaints = mutableListOf<String>()
+        val described = metadata(url, mime, title)
+        val attempts = listOf(
+            "<InstanceID>0</InstanceID><CurrentURI>${escape(url)}</CurrentURI>" +
+                "<CurrentURIMetaData></CurrentURIMetaData>",
+            "<InstanceID>0</InstanceID><CurrentURI>${escape(url)}</CurrentURI>" +
+                "<CurrentURIMetaData>${escape(described)}</CurrentURIMetaData>",
+        )
+        for (attempt in attempts) {
+            try {
+                soap(control, "SetAVTransportURI", attempt)
+                soap(control, "Play", "<InstanceID>0</InstanceID><Speed>1</Speed>")
+                return "отправлено"
+            } catch (error: Exception) {
+                complaints += error.message ?: "телевизор не ответил"
+            }
+        }
+        throw IllegalStateException(complaints.distinct().joinToString("; "))
     }
 
     // ------------------------------------------------------------------- discovery
@@ -148,21 +164,37 @@ class Dlna(private val context: Context) {
             "SOAPACTION", "\"urn:schemas-upnp-org:service:AVTransport:1#$action\"")
         connection.outputStream.use { it.write(envelope.toByteArray()) }
         val code = connection.responseCode
+        val body = runCatching {
+            (if (code in 200..299) connection.inputStream else connection.errorStream)
+                ?.bufferedReader()?.use { it.readText() }
+        }.getOrNull().orEmpty()
         if (code !in 200..299) {
-            throw IllegalStateException("телевизор ответил $code на $action")
+            // A SOAP fault says why: the renderer's own words are worth more than «500».
+            val number = Regex("<errorCode>(\\d+)</errorCode>").find(body)?.groupValues?.get(1)
+            val reason = Regex("<errorDescription>([^<]*)</errorDescription>").find(body)
+                ?.groupValues?.get(1)?.trim()
+            throw IllegalStateException(buildString {
+                append("телевизор ответил $code на $action")
+                number?.let { append(" (UPnP $it)") }
+                reason?.takeIf { it.isNotEmpty() }?.let { append(": $it") }
+            })
         }
-        return connection.inputStream.bufferedReader().use { it.readText() }
+        return body
     }
 
     /** What the television is about to open: a name and a protocol, in DLNA's own words. */
     private fun metadata(url: String, mime: String, title: String): String {
-        val kind = if (mime.startsWith("image")) "object.item.imageItem" else "object.item.videoItem"
+        val picture = mime.startsWith("image")
+        val kind = if (picture) "object.item.imageItem.photo" else "object.item.videoItem"
+        // A profile name is what many renderers check before they agree to open anything.
+        val profile = if (picture) "DLNA.ORG_PN=JPEG_LRG" else "DLNA.ORG_PN=MJPEG"
         return "<DIDL-Lite xmlns=\"urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/\" " +
             "xmlns:dc=\"http://purl.org/dc/elements/1.1/\" " +
-            "xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\">" +
+            "xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\" " +
+            "xmlns:dlna=\"urn:schemas-dlna-org:metadata-1-0/\">" +
             "<item id=\"0\" parentID=\"-1\" restricted=\"1\">" +
-            "<dc:title>$title</dc:title><upnp:class>$kind</upnp:class>" +
-            "<res protocolInfo=\"http-get:*:$mime:*\">${escape(url)}</res>" +
+            "<dc:title>${escape(title)}</dc:title><upnp:class>$kind</upnp:class>" +
+            "<res protocolInfo=\"http-get:*:$mime:$profile\">${escape(url)}</res>" +
             "</item></DIDL-Lite>"
     }
 

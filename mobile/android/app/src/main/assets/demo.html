@@ -878,9 +878,9 @@ $("dlnaPush").onclick = async () => {
     const answer = JSON.parse(window.NativeApp.dlnaPush(
       control, target.url, target.mime, target.title) || "{}");
     $("tvNote").textContent = answer.ok
-      ? "Отправлено: на телевизоре должна появиться картинка. Если экран остался прежним — " +
-        "телевизор не понимает этот формат, и тогда нужно приложение на ТВ."
-      : "Не получилось: " + answer.error;
+      ? "Отправлено (" + target.url + "): на телевизоре должна появиться картинка. Если экран " +
+        "остался прежним — телевизор не понимает этот формат, и тогда нужно приложение на ТВ."
+      : "Не получилось (" + target.url + "): " + answer.error;
   } catch (error) {
     $("tvNote").textContent = "Не получилось: " + error.message;
   }

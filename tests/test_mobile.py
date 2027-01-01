@@ -474,7 +474,8 @@ def test_the_phone_can_tell_the_television_to_open_the_picture():
             ).read_text(encoding="utf-8")
     for needle in ("M-SEARCH * HTTP/1.1", "239.255.255.250:1900", "MediaRenderer:1",
                    "SetAVTransportURI", "AVTransport", "friendlyName", "controlURL",
-                   "SOAPACTION", "DIDL-Lite", "createMulticastLock"):
+                   "SOAPACTION", "DIDL-Lite", "createMulticastLock", "DLNA.ORG_PN",
+                   "errorDescription", "complaints"):
         assert needle in dlna, needle
     app = (ANDROID / "app/src/main/java/io/github/privne/archicadhub/NativeApp.kt"
            ).read_text(encoding="utf-8")
