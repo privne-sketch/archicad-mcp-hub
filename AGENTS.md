@@ -12,7 +12,7 @@ An MCP server for Archicad. It bundles a generated catalogue of every Archicad c
 
 ```bash
 pip install -e ".[dev,plan]"
-python -m pytest -q                     # 402 tests, uses tests/fake_archicad.py
+python -m pytest -q                     # 411 tests, uses tests/fake_archicad.py
 python -m archicad_mcp_hub doctor       # environment check
 python scripts/build_catalog.py         # regenerate the catalogue from Tapir
 python scripts/build_bundle.py          # release/*.mcpb
@@ -113,6 +113,17 @@ bash mobile/build.sh                     # release/archicad-hub-1.0-debug.apk (S
   `ARCHICAD_MCP_PUBLIC_HOST` names it on the server, `archicad_tv_status` reports the URLs).
   The bridge may sit on the public internet, so its pages must never assume a LAN: build the
   TV's URLs from the request's `Host`, and honour `X-Forwarded-Proto`.
+- **The door is a code, never a secret in the repository.** `ARCHICAD_MCP_BRIDGE_CODE` or
+  `~/.archicad-mcp-hub/bridge.code` sets it; the phone exchanges it for a session cookie
+  (`/mobile/login`), and a television with no keyboard gets a single-use pairing link
+  (`/mobile/pair`). Everything that can act is behind the door; only `/health` and the pages
+  themselves stay open, because otherwise there is nothing to ask for the code. Requests from
+  `127.0.0.1` pass without a code: the agent already runs on the machine that owns Archicad.
+  Never write a real code into a test, a doc or a fixture - tests pass `code=` to `Bridge`.
+- **Voice is the default conversation, typing is a mode.** The page has a «Голос» / «Печатать»
+  switch: in voice mode the text box is disabled and the agent's answers are spoken; in typing
+  mode the microphone is off and nothing is spoken. Keep both doors in one chat and never send a
+  phrase to both `/mobile/chat` and `/mobile/voice`.
 - **Document safety changes** in `docs/SECURITY.md` and in the tool docstring: the model reads
   the docstrings, and they are the only place it learns the rules.
 

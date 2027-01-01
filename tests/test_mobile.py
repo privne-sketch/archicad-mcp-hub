@@ -5,7 +5,6 @@ from __future__ import annotations
 import asyncio
 import json
 import re
-import time
 import urllib.error
 import urllib.request
 import zipfile
@@ -228,6 +227,128 @@ def test_setup_writes_the_bridge_into_the_client_env(monkeypatch):
     monkeypatch.setenv("ARCHICAD_MCP_PUBLIC_HOST", "203.0.113.10")
     assert setup.server_env()["ARCHICAD_MCP_BRIDGE"] == "auto"
     assert setup.server_env()["ARCHICAD_MCP_PUBLIC_HOST"] == "203.0.113.10"
+
+
+# --------------------------------------------------------------------------- #
+# The door: a code typed once on the phone
+# --------------------------------------------------------------------------- #
+@pytest.fixture
+def locked_bridge():
+    """A bridge that asks for a code, reached the way a phone reaches it - not from loopback."""
+    address = tv.lan_addresses()
+    if not address:
+        pytest.skip("no LAN address in this environment")
+    bridge = voicebridge.Bridge(host="0.0.0.0", port=0, code="Room-Code-42").start()
+    yield bridge, f"http://{address[0]}:{bridge.port}"
+    bridge.stop()
+
+
+def _remote_get(base, path, cookie=""):
+    request = urllib.request.Request(base + path, headers={"Cookie": cookie} if cookie else {})
+    try:
+        with urllib.request.urlopen(request, timeout=10) as response:
+            body = response.read()
+            return response.status, body if path in ("/mobile", "/tv") else json.loads(body)
+    except urllib.error.HTTPError as error:
+        return error.code, json.loads(error.read())
+
+
+def _remote_post(base, path, payload, cookie=""):
+    request = urllib.request.Request(
+        base + path, data=json.dumps(payload).encode(),
+        headers={"Content-Type": "application/json", **({"Cookie": cookie} if cookie else {})})
+    try:
+        with urllib.request.urlopen(request, timeout=10) as response:
+            return response.status, json.loads(response.read()), response.headers.get("Set-Cookie")
+    except urllib.error.HTTPError as error:
+        return error.code, json.loads(error.read()), None
+
+
+def test_the_bridge_asks_for_a_code_and_opens_only_its_pages(locked_bridge):
+    bridge, base = locked_bridge
+    assert bridge.auth_required() is True
+    assert _remote_get(base, "/health")[1]["auth"] is True          # the door is visible
+    assert _remote_get(base, "/mobile")[0] == 200                    # the page can ask
+    assert _remote_get(base, "/tv")[0] == 200                        # so can the television
+    assert _remote_get(base, "/mobile/state")[0] == 401
+    assert _remote_post(base, "/mobile/chat", {"text": "привет"})[0] == 401
+
+
+def test_the_code_opens_the_door_and_logout_closes_it(locked_bridge):
+    bridge, base = locked_bridge
+    assert _remote_post(base, "/mobile/login", {"code": "nope"})[0] == 401
+    status, data, cookie = _remote_post(base, "/mobile/login", {"code": "Room-Code-42"})
+    assert status == 200 and data["ok"] and data["required"]
+    token = (cookie or "").split(";")[0]
+    assert token.startswith("archicad_session=")
+    assert _remote_get(base, "/mobile/state", token)[0] == 200
+    assert _remote_post(base, "/mobile/logout", {}, token)[0] == 200
+    assert _remote_get(base, "/mobile/state", token)[0] == 401
+
+
+def test_a_pairing_link_opens_the_door_once(locked_bridge):
+    bridge, base = locked_bridge
+    _, _, cookie = _remote_post(base, "/mobile/login", {"code": "Room-Code-42"})
+    token = (cookie or "").split(";")[0]
+    status, data, _ = _remote_post(base, "/mobile/pair", {}, token)
+    assert status == 200 and data["path"].startswith("/tv?code=")
+    pair = data["token"]
+    assert _remote_post(base, "/mobile/login", {"token": pair})[0] == 200
+    assert _remote_post(base, "/mobile/login", {"token": pair})[0] == 401  # single use
+
+
+def test_too_many_wrong_codes_lock_the_door_for_a_while(locked_bridge):
+    bridge, base = locked_bridge
+    for _ in range(5):
+        assert _remote_post(base, "/mobile/login", {"code": "wrong"})[0] == 401
+    status, data, _ = _remote_post(base, "/mobile/login", {"code": "Room-Code-42"})
+    assert status == 429 and "попыток" in data["error"]
+
+
+def test_without_a_code_the_bridge_has_no_door():
+    bridge = voicebridge.Bridge(port=0).start()
+    try:
+        assert bridge.auth_required() is False
+        assert bridge.login("")["required"] is False
+        assert bridge.status()["auth"] is False
+    finally:
+        bridge.stop()
+
+
+def test_the_code_is_kept_out_of_the_repository(tmp_path, monkeypatch):
+    monkeypatch.setattr(voicebridge, "CODE_FILE", tmp_path / "bridge.code")
+    saved = voicebridge.save_bridge_code("  Room-Code-42  ")
+    assert saved.read_text(encoding="utf-8").strip() == "Room-Code-42"
+    monkeypatch.delenv("ARCHICAD_MCP_BRIDGE_CODE", raising=False)
+    assert voicebridge.bridge_code() == "Room-Code-42"
+    monkeypatch.setenv("ARCHICAD_MCP_BRIDGE_CODE", "From-Env")
+    assert voicebridge.bridge_code() == "From-Env"
+
+
+def test_the_page_has_the_gate_the_modes_and_the_settings():
+    html = mobile.page()
+    for needle in ('id="gate"', 'id="code"', "/mobile/login", "/mobile/logout",
+                   'id="modeVoice"', 'id="modeType"', "Печатать", "Голосовой режим",
+                   'id="serverSettings"', 'id="wifiSettings"', 'id="findTv"',
+                   'id="pair"', "Ссылка для телевизора", "NativeApp"):
+        assert needle in html, needle
+    assert "mode !== \"voice\"" in html  # «Печатать» silences the answers
+
+
+def test_the_television_page_boots_from_a_pairing_link():
+    page = tv.tv_page()
+    assert "pairToken" in page and "/mobile/login" in page and "location.reload()" in page
+
+
+def test_the_app_opens_the_phone_settings_for_the_page():
+    source = (ANDROID / "app/src/main/java/io/github/privne/archicadhub/NativeApp.kt").read_text(
+        encoding="utf-8")
+    for needle in ("openWifiSettings", "openServerSettings", "fun copy(", "fun findTv(",
+                   "ACTION_WIFI_SETTINGS"):
+        assert needle in source, needle
+    main = (ANDROID / "app/src/main/java/io/github/privne/archicadhub/MainActivity.kt").read_text(
+        encoding="utf-8")
+    assert 'addJavascriptInterface(NativeApp(this), "NativeApp")' in main
 
 
 def _png() -> bytes:

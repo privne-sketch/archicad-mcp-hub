@@ -407,6 +407,20 @@ const stream = document.getElementById('stream');
 const hint = document.getElementById('hint');
 let listening = false;
 
+/* A television has no keyboard: the phone hands it a one-time link with a pairing token. */
+const pairToken = new URLSearchParams(location.search).get('code');
+if (pairToken) {
+  state.textContent = 'вход по ссылке…';
+  fetch('/mobile/login', {method: 'POST', headers: {'Content-Type': 'application/json'},
+                          body: JSON.stringify({token: pairToken})})
+    .then((response) => response.json())
+    .then((data) => {
+      if (data.ok) { history.replaceState(null, '', '/tv'); location.reload(); }
+      else { state.textContent = 'ссылка не подошла: запросите новую в настройках телефона'; }
+    })
+    .catch(() => { state.textContent = 'мост не отвечает'; });
+}
+
 function setState(text, live) {
   state.textContent = text;
   document.body.classList.toggle('live', !!live);
@@ -418,7 +432,7 @@ async function startStream() {
   hint.hidden = true;
   setState('поток идёт', true);
   stream.onerror = () => { stream.hidden = true; hint.hidden = false;
-                           setState('поток прерван', false); };
+                           setState('поток прерван — нужен код доступа', false); };
 }
 
 async function press(key) {

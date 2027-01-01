@@ -1,0 +1,59 @@
+package io.github.privne.archicadhub
+
+import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
+import android.webkit.JavascriptInterface
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * The few things a page cannot do for itself: open the phone's settings, change the server's
+ * address, copy a link for the television, and look for that television on the Wi-Fi.
+ *
+ * The page asks through `window.NativeApp`; in a plain browser these calls are absent and the
+ * page says so instead of failing silently.
+ */
+class NativeApp(private val activity: Activity) {
+    private val main = Handler(Looper.getMainLooper())
+
+    @JavascriptInterface
+    fun openWifiSettings() {
+        main.post {
+            runCatching {
+                activity.startActivity(Intent(Settings.ACTION_WIFI_SETTINGS))
+            }
+        }
+    }
+
+    @JavascriptInterface
+    fun openServerSettings() {
+        main.post {
+            activity.startActivity(Intent(activity, ServerActivity::class.java))
+        }
+    }
+
+    @JavascriptInterface
+    fun copy(text: String) {
+        main.post {
+            val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            clipboard.setPrimaryClip(ClipData.newPlainText("Archicad Hub", text))
+        }
+    }
+
+    /** The television on this Wi-Fi, as SSDP saw it: an answer for the page's «Найти телевизор». */
+    @JavascriptInterface
+    fun findTv(): String {
+        val found = Discovery.findTvs()
+        return JSONObject()
+            .put("ssdp", JSONArray(found))
+            .put("tv", JSONObject.NULL)
+            .put("urls", JSONArray())
+            .toString()
+    }
+}

@@ -67,6 +67,8 @@ def build_parser() -> argparse.ArgumentParser:
     mobile = sub.add_parser("mobile", help="Phone: the room's microphone with a screen (/mobile)")
     mobile.add_argument("--port", type=int, default=None, help="Bridge port for the phone (default 8766)")
     mobile.add_argument("--mac", default="", help="TV MAC address, so the phone is shown the right TV")
+    mobile.add_argument("--code", default="",
+                        help="Code the phone must type once; kept in ~/.archicad-mcp-hub/bridge.code")
 
     tv = sub.add_parser("tv", help="TV: project the workspace onto the room's TV and use its remote")
     tv.add_argument("--port", type=int, default=None, help="Bridge port for the TV (default 8766)")
@@ -183,6 +185,12 @@ def main(argv: list[str] | None = None) -> int:
             os.environ["ARCHICAD_MCP_VOICE_PORT"] = str(args.port)
         if args.mac:
             os.environ[tv_module.TV_MAC_ENV] = args.mac
+        if args.code:
+            from . import voicebridge
+
+            voicebridge.save_bridge_code(args.code)
+            os.environ["ARCHICAD_MCP_BRIDGE_CODE"] = args.code.strip()
+            print("Код доступа сохранён: ~/.archicad-mcp-hub/bridge.code (0600)")
         os.environ["ARCHICAD_MCP_VOICE_HOST"] = "0.0.0.0"  # the phone is not on localhost
         voice_module.ensure_bridge()
         port = voice_module.port()

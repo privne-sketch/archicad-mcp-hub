@@ -19,16 +19,51 @@ user dictates and copies it to the clipboard.
 from __future__ import annotations
 
 import json
+import os
 import queue
 import threading
 import time
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
 DEFAULT_LANG = "ru-RU"
 SSE_PING_SECONDS = 15.0
+SESSION_COOKIE = "archicad_session"
+SESSION_SECONDS = 30 * 24 * 3600
+PAIR_SECONDS = 10 * 60
+MAX_SESSIONS = 24
+MAX_FAILURES = 5
+LOCK_SECONDS = 30.0
+CODE_FILE = Path("~/.archicad-mcp-hub/bridge.code").expanduser()
+
+
+def bridge_code() -> str:
+    """The code the room must type, from ``ARCHICAD_MCP_BRIDGE_CODE`` or ``bridge.code``.
+
+    It is never stored in the repository: the server keeps it in its environment or in a file
+    with the user's permissions only, and the phone keeps a session cookie.
+    """
+    code = os.environ.get("ARCHICAD_MCP_BRIDGE_CODE", "").strip()
+    if code:
+        return code
+    try:
+        return CODE_FILE.read_text(encoding="utf-8").strip()
+    except OSError:
+        return ""
+
+
+def save_bridge_code(code: str) -> Path:
+    """Remember the code for the next start (``archicad-hub mobile --code``)."""
+    CODE_FILE.parent.mkdir(parents=True, exist_ok=True)
+    CODE_FILE.write_text(code.strip() + "\n", encoding="utf-8")
+    try:
+        CODE_FILE.chmod(0o600)
+    except OSError:  # pragma: no cover - Windows has no chmod
+        pass
+    return CODE_FILE
 
 
 class VoiceError(RuntimeError):
@@ -294,7 +329,7 @@ class Bridge:
     """HTTP server that relays speech events between the agent and the browser page."""
 
     def __init__(self, host: str = "127.0.0.1", port: int = 8766, lang: str = DEFAULT_LANG,
-                 ping_seconds: float = SSE_PING_SECONDS) -> None:
+                 ping_seconds: float = SSE_PING_SECONDS, code: str = "") -> None:
         self.host = host
         self.port = int(port)
         self.lang = lang
@@ -315,6 +350,12 @@ class Bridge:
         self._device_id = ""
         # When an agent last asked for a phrase: the phone shows «агент слушает» from this.
         self._last_poll = 0.0
+        # The door: a code from the server, session cookies on the phone and the TV, and
+        # short-lived pairing tokens for a television that has no keyboard.
+        self._code = code or bridge_code()
+        self._sessions: dict[str, float] = {}
+        self._pairs: dict[str, float] = {}
+        self._failures: dict[str, tuple[int, float]] = {}
 
     # ---------------------------------------------------------------- lifecycle
     def start(self) -> Bridge:
@@ -368,7 +409,63 @@ class Bridge:
             "lang": self.lang,
             "continuous": self._continuous,
             "devices": self.devices(),
+            "auth": bool(self._code),
         }
+
+    # --------------------------------------------------------------- the door
+    def auth_required(self) -> bool:
+        """Does the room have to type a code before the bridge listens to it?"""
+        return bool(self._code)
+
+    def login(self, code: str, token: str = "") -> dict[str, Any]:
+        """Exchange the code (or a pairing token) for a session cookie."""
+        now = time.time()
+        self._sessions = {key: till for key, till in self._sessions.items() if till > now}
+        self._pairs = {key: till for key, till in self._pairs.items() if till > now}
+        if not self._code:
+            return {"ok": True, "token": "", "required": False}
+        if token and self._pairs.pop(token, None):
+            passed = True
+        else:
+            passed = bool(code) and code.strip() == self._code
+        if not passed:
+            return {"ok": False, "required": True}
+        session = uuid.uuid4().hex
+        self._sessions[session] = now + SESSION_SECONDS
+        while len(self._sessions) > MAX_SESSIONS:
+            del self._sessions[min(self._sessions, key=self._sessions.get)]
+        return {"ok": True, "token": session, "required": True}
+
+    def logout(self, token: str) -> bool:
+        return self._sessions.pop(token, None) is not None
+
+    def check(self, token: str) -> bool:
+        till = self._sessions.get(token or "")
+        if not till:
+            return False
+        if till <= time.time():
+            self._sessions.pop(token, None)
+            return False
+        return True
+
+    def issue_pair(self) -> str:
+        """A single-use token for a television with no keyboard: valid for ten minutes."""
+        token = uuid.uuid4().hex
+        self._pairs[token] = time.time() + PAIR_SECONDS
+        while len(self._pairs) > MAX_SESSIONS:
+            del self._pairs[min(self._pairs, key=self._pairs.get)]
+        return token
+
+    def locked(self, address: str) -> bool:
+        failures = self._failures.get(address)
+        return bool(failures and failures[0] >= MAX_FAILURES and failures[1] > time.time())
+
+    def failed(self, address: str) -> None:
+        count = self._failures.get(address, (0, 0.0))[0]
+        self._failures[address] = (count + 1, time.time() + LOCK_SECONDS)
+
+    def forgiven(self, address: str) -> None:
+        self._failures.pop(address, None)
 
     # ------------------------------------------------------------------- events
     def _subscribe(self) -> queue.Queue:
@@ -537,13 +634,41 @@ class _Handler(BaseHTTPRequestHandler):
         return
 
     # ------------------------------------------------------------------- output
-    def _json(self, code: int, payload: dict[str, Any]) -> None:
+    def _json(self, code: int, payload: dict[str, Any],
+              cookie: str | None = None) -> None:
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
+        if cookie is not None:
+            self.send_header("Set-Cookie", cookie)
         self.end_headers()
         self.wfile.write(body)
+
+    # ---------------------------------------------------------------- the door
+    def _session_cookie(self) -> str:
+        for part in (self.headers.get("Cookie") or "").split(";"):
+            name, _, value = part.strip().partition("=")
+            if name == SESSION_COOKIE:
+                return value.strip()
+        return ""
+
+    def _address(self) -> str:
+        return self.client_address[0] if self.client_address else ""
+
+    def _local(self) -> bool:
+        """The agent talks to the bridge from this machine: it has already passed the door."""
+        return self._address() in ("127.0.0.1", "::1")
+
+    def _authorized(self) -> bool:
+        bridge = self.server.bridge  # type: ignore[attr-defined]
+        if not bridge.auth_required() or self._local():
+            return True
+        return bridge.check(self._session_cookie())
+
+    def _deny(self) -> None:
+        self._json(401, {"ok": False, "error": "Нужен код доступа к мосту",
+                         "auth": True})
 
     def _page(self, body: bytes | None = None, content_type: str = "text/html; charset=utf-8") -> None:
         body = body if body is not None else PAGE.encode("utf-8")
@@ -607,6 +732,10 @@ class _Handler(BaseHTTPRequestHandler):
     # -------------------------------------------------------------------- input
     def do_GET(self) -> None:  # noqa: N802 - http.server API
         path = urlparse(self.path).path
+        public = {"/", "/health", "/status", "/mobile", "/tv"}
+        if path not in public and not self._authorized():
+            self._deny()
+            return
         if path == "/":
             self._page()
         elif path in ("/health", "/status"):
@@ -645,6 +774,25 @@ class _Handler(BaseHTTPRequestHandler):
         else:
             self._json(404, {"ok": False, "error": "not found"})
 
+    def _login(self, code: str, token: str) -> None:
+        bridge = self.server.bridge  # type: ignore[attr-defined]
+        address = self._address()
+        if bridge.locked(address):
+            self._json(429, {"ok": False, "error": "Слишком много попыток: подождите полминуты"})
+            return
+        answer = bridge.login(str(code or ""), str(token or ""))
+        if not answer["ok"]:
+            bridge.failed(address)
+            time.sleep(0.35)  # a code is typed by a person, not guessed at line speed
+            self._json(401, {"ok": False, "error": "Неверный код", "auth": True})
+            return
+        bridge.forgiven(address)
+        cookie = ""
+        if answer["token"]:
+            cookie = (f"{SESSION_COOKIE}={answer['token']}; Path=/; Max-Age={SESSION_SECONDS}; "
+                      "HttpOnly; SameSite=Lax")
+        self._json(200, {"ok": True, "required": answer["required"]}, cookie=cookie)
+
     def _body(self) -> dict[str, Any]:
         length = int(self.headers.get("Content-Length") or 0)
         raw = self.rfile.read(length) if length else b""
@@ -658,8 +806,23 @@ class _Handler(BaseHTTPRequestHandler):
         bridge = self.server.bridge  # type: ignore[attr-defined]
         path = urlparse(self.path).path
         payload = self._body()
+        if path == "/mobile/login":
+            self._login(payload.get("code", ""), payload.get("token", ""))
+            return
+        if path == "/mobile/logout":
+            bridge.logout(self._session_cookie())
+            self._json(200, {"ok": True}, cookie=f"{SESSION_COOKIE}=; Max-Age=0; Path=/")
+            return
+        if path not in ("/result", "/transcript", "/say", "/listen", "/ask", "/devices") \
+                and not self._authorized():
+            self._deny()
+            return
         try:
-            if path == "/result":
+            if path == "/mobile/pair":
+                pair = bridge.issue_pair()
+                self._json(200, {"ok": True, "token": pair, "path": f"/tv?code={pair}",
+                                 "note": "Ссылка для телевизора: действует 10 минут, один раз."})
+            elif path == "/result":
                 resolved = bridge.resolve(payload.get("id"), payload.get("text", ""))
                 self._json(200 if resolved else 404, {"ok": resolved})
             elif path == "/transcript":

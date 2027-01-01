@@ -65,6 +65,7 @@ class MainActivity : Activity() {
         )
         webView.addJavascriptInterface(NativeSpeech(speech), "NativeSpeech")
         webView.addJavascriptInterface(NativeTts(tts), "NativeTts")
+        webView.addJavascriptInterface(NativeApp(this), "NativeApp")
 
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) !=
             PackageManager.PERMISSION_GRANTED
