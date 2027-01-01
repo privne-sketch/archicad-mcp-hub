@@ -8,15 +8,15 @@
 #        kotlinc (https://kotlinlang.org/docs/command-line.html) in PATH.
 #
 #     bash mobile/fetch-tts.sh        # once: the answering voice (sherpa-onnx + SuperTonic 3)
-#     bash mobile/build.sh            # release/archicad-hub-1.0.10-debug.apk
+#     bash mobile/build.sh            # release/archicad-hub-1.0.11-debug.apk
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 APP="$ROOT/mobile/android"
 BUILD="$APP/build"
-OUT="$ROOT/release/archicad-hub-1.0.10-debug.apk"
-VERSION_NAME="1.0.10"
-VERSION_CODE="11"
+OUT="$ROOT/release/archicad-hub-1.0.11-debug.apk"
+VERSION_NAME="1.0.11"
+VERSION_CODE="12"
 MIN_SDK="24"
 TARGET_SDK="35"
 

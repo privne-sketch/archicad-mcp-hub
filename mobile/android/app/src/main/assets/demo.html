@@ -159,6 +159,8 @@
   .urls { margin: 8px 0 0; padding-left: 16px; color: #b9c0c8; font: 12px/1.5 var(--mono); }
   .urls li { margin: 4px 0; word-break: break-all; }
   .hint { color: #6c7078; font-size: 12px; }
+  .input { width: 100%; box-sizing: border-box; margin-top: 8px; padding: 10px 12px; border-radius: 10px;
+    border: 1px solid #2a2d33; background: #0b0c10; color: #e9e6df; font: 15px Play, sans-serif; }
   .value { color: var(--gold-2); font: 13px/1.4 var(--mono); word-break: break-all; }
   .testcard { position: fixed; inset: 0; z-index: 35; display: flex; align-items: center;
               justify-content: center; background: #05060a; }
@@ -254,6 +256,8 @@
         <button class="btn gold" id="dlnaPush">Отправить на телевизор</button>
       </div>
       <select id="dlnaTv" class="select hidden"></select>
+      <input id="dlnaHint" class="input" type="text" inputmode="decimal" placeholder="IP телевизора, если известен — например 192.168.31.210" hidden>
+      <div class="hint" id="dlnaNote"></div>
       <div class="hint" id="tvNote"></div>
     </div>
     <div class="section">
@@ -955,20 +959,27 @@ async function tv(action, note) {
 let dlnaList = [];
 
 $("dlnaScan").onclick = async () => {
-  if (!window.NativeApp || !window.NativeApp.dlnaTvs) {
+  if (!window.NativeApp || !window.NativeApp.dlnaScan) {
     $("tvNote").textContent = "Поиск телевизора работает в приложении: в браузере адрес придётся ввести.";
     return;
   }
-  $("tvNote").textContent = "Ищу телевизор в сети…";
+  $("tvNote").textContent = "Ищу телевизор в сети… (до 10 секунд)";
+  $("dlnaNote").textContent = "";
+  $("dlnaNote").hidden = true;
   await new Promise((resolve) => setTimeout(resolve, 60));
+  const hint = $("dlnaHint").value.trim();
   try {
-    dlnaList = JSON.parse(window.NativeApp.dlnaTvs() || "[]");
+    const scan = JSON.parse(window.NativeApp.dlnaScan(hint) || "{}");
+    dlnaList = scan.tvs || [];
+    $("dlnaNote").textContent = scan.note || "";
+    $("dlnaNote").hidden = !(scan.note || dlnaList.length);
   } catch (error) { dlnaList = []; }
   const select = $("dlnaTv");
   select.innerHTML = dlnaList.map((item) =>
     '<option value="' + escapeHtml(item.control) + '">' + escapeHtml(item.name) + "</option>"
   ).join("");
   select.classList.toggle("hidden", dlnaList.length === 0);
+  $("dlnaHint").hidden = dlnaList.length > 0;
   $("tvNote").textContent = dlnaList.length
     ? "Нашёл: " + dlnaList.map((item) => item.name).join(", ") +
       ". Теперь «Отправить на телевизор» — на телевизоре ничего вводить не нужно."

@@ -477,22 +477,23 @@ def test_the_phone_can_tell_the_television_to_open_the_picture():
     """DLNA: the television is told to open an address, so nobody types it."""
     dlna = (ANDROID / "app/src/main/java/io/github/privne/archicadhub/Dlna.kt"
             ).read_text(encoding="utf-8")
-    for needle in ("M-SEARCH * HTTP/1.1", "239.255.255.250:1900", "MediaRenderer:1",
+    for needle in ("M-SEARCH * HTTP/1.1", "239.255.255.250:1900", "MediaRenderer:1", "ssdp:all",
                    "SetAVTransportURI", "AVTransport", "friendlyName", "controlURL",
                    "SOAPACTION", "DIDL-Lite", "createMulticastLock", "DLNA.ORG_PN",
-                   "errorDescription", "complaints"):
+                   "errorDescription", "complaints", "fun scan(", "bindSocket",
+                   "TRANSPORT_WIFI", "Inet4Address"):
         assert needle in dlna, needle
     app = (ANDROID / "app/src/main/java/io/github/privne/archicadhub/NativeApp.kt"
            ).read_text(encoding="utf-8")
-    for needle in ("fun dlnaTvs()", "fun dlnaPush(", "fun demoCardUrl()"):
+    for needle in ("fun dlnaTvs()", "fun dlnaScan(", "fun dlnaPush(", "fun demoCardUrl()"):
         assert needle in app, needle
     server = (ANDROID / "app/src/main/java/io/github/privne/archicadhub/DemoServer.kt"
               ).read_text(encoding="utf-8")
     assert '"/card.jpg"' in server and "image/jpeg" in server
     assert (ANDROID / "app/src/main/assets/testcard.jpg").exists()
     page = mobile.page()
-    for needle in ('id="dlnaScan"', 'id="dlnaPush"', 'id="dlnaTv"', "/stream.mjpg?token=",
-                   "video/x-motion-jpeg", "dlnaTarget"):
+    for needle in ('id="dlnaScan"', 'id="dlnaPush"', 'id="dlnaTv"', 'id="dlnaHint"', 'id="dlnaNote"',
+                   "NativeApp.dlnaScan(", "/stream.mjpg?token=", "video/x-motion-jpeg", "dlnaTarget"):
         assert needle in page, needle
 
 

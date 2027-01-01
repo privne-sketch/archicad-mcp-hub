@@ -9,7 +9,7 @@ MCP-сервером.
 - `fetch-tts.sh` — один раз перед сборкой: скачивает среду исполнения sherpa-onnx 2.0.4 и
   нейросетевую модель голоса SuperTonic 3 (139 МБ), проверяет суммы и раскладывает их в
   `android/libs/` и `android/app/src/main/assets/tts/`. В репозитории их нет — только адреса.
-- `build.sh` — та же сборка без Gradle: JDK + kotlinc + Android SDK → `release/archicad-hub-1.0.10-debug.apk`
+- `build.sh` — та же сборка без Gradle: JDK + kotlinc + Android SDK → `release/archicad-hub-1.0.11-debug.apk`
   (около 160 МБ, из них 139 — модель голоса). Готовый APK в репозитории не хранится: соберите
   его и передайте телефону файлом.
 - Страница, которую открывает приложение, живёт в `src/archicad_mcp_hub/mobile.py`

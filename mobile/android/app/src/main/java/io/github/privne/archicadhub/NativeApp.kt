@@ -94,6 +94,17 @@ class NativeApp(private val activity: Activity) {
         Dlna(activity).renderersJson()
     }.getOrElse { error -> JSONArray().put(JSONObject().put("error", error.message.toString())).toString() }
 
+    /** The scan with its story: ``tvs``, ``how`` they were found and a ``note`` for the person.
+     *  ``hint`` is the television's address if the person knows it - the question is then put to
+     *  it directly when the room does not answer the multicast one. */
+    @JavascriptInterface
+    fun dlnaScan(hint: String?): String = runCatching {
+        Dlna(activity).scan(hint).toString()
+    }.getOrElse { error ->
+        JSONObject().put("tvs", JSONArray()).put("how", "none")
+            .put("note", "Поиск не удался: " + error.message).toString()
+    }
+
     /** Tell one television: open this address and play it. */
     @JavascriptInterface
     fun dlnaPush(control: String, url: String, mime: String, title: String): String {
