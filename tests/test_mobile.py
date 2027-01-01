@@ -441,7 +441,7 @@ def test_the_page_can_be_tried_without_a_server():
     for needle in ('id="demoToggle"', "Демо-режим: выкл", 'id="demoTv"', "Тест на телевизор",
                    'id="demoNote"', 'id="testcard"', "Тестовый сигнал",
                    "demoGet", "demoPost", "demo=1", "startDemoTv", "stopDemoTv",
-                   "demoTvStatus", "Сам телевизор ничего не включит"):
+                   "demoTvStatus", "Сам телевизор ничего не включит", "testcardAlt"):
         assert needle in html, needle
     # without the switch the page still talks to the bridge
     assert 'if (demo.on) return demoGet(url);' in html
@@ -473,12 +473,15 @@ def test_the_app_serves_the_test_card_from_the_phone_itself():
     demo = (ANDROID / "app/src/main/java/io/github/privne/archicadhub/DemoServer.kt"
             ).read_text(encoding="utf-8")
     for needle in ("ServerSocket", "ТЕСТОВЫЙ СИГНАЛ", "fun start()", "fun stop()",
-                   "isSiteLocalAddress", "Content-Length", "AtomicInteger", "fun status()"):
+                   "isSiteLocalAddress", "Content-Length", "AtomicInteger", "fun status()",
+                   "addresses", "wlan"):  # Wi-Fi is offered before a VPN address
         assert needle in demo, needle
     app = (ANDROID / "app/src/main/java/io/github/privne/archicadhub/NativeApp.kt"
            ).read_text(encoding="utf-8")
     assert "fun startDemoTv()" in app and "fun stopDemoTv()" in app
     assert "fun demoTvStatus()" in app  # the page learns when the television really asked
+    # Whatever was typed at the phone, the card answers - a television is typed at with a remote
+    assert "else -> {" in demo and "hits.incrementAndGet()" in demo
     activity = (ANDROID / "app/src/main/java/io/github/privne/archicadhub/ServerActivity.kt"
                 ).read_text(encoding="utf-8")
     assert "Демо без сервера" in activity and 'putExtra("demo", true)' in activity

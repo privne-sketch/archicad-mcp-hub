@@ -1,5 +1,6 @@
 package io.github.privne.archicadhub
 
+import org.json.JSONArray
 import org.json.JSONObject
 import java.net.Inet4Address
 import java.net.NetworkInterface
@@ -28,6 +29,7 @@ class DemoServer {
     fun status(): String = JSONObject()
         .put("running", running)
         .put("url", url() ?: JSONObject.NULL)
+        .put("addresses", JSONArray(addresses()))
         .put("hits", hits.get())
         .toString()
 
@@ -64,20 +66,27 @@ class DemoServer {
                 socket.soTimeout = 3000
                 val reader = socket.getInputStream().bufferedReader()
                 val request = reader.readLine()?.split(" ") ?: return
+                val method = request.getOrNull(0)?.uppercase() ?: "GET"
                 val path = request.getOrNull(1)?.substringBefore('?') ?: "/"
-                if (path == "/tv") hits.incrementAndGet()
-                val body = when (path) {
-                    "/tv" -> PAGE.toByteArray()
-                    "/frame.svg" -> SVG.toByteArray()
-                    "/state" -> """{"demo":true,"stream":true}""".toByteArray()
-                    else -> return
+
+                // A television is typed at with a remote: whatever was asked for, show the card.
+                val (body, type) = when {
+                    path == "/state" -> Pair(
+                        """{"demo":true,"stream":true}""".toByteArray(),
+                        "application/json; charset=utf-8",
+                    )
+                    path == "/frame.svg" -> Pair(SVG.toByteArray(), "image/svg+xml")
+                    path == "/favicon.ico" -> Pair(ByteArray(0), "image/x-icon")
+                    else -> {
+                        hits.incrementAndGet()
+                        Pair(PAGE.toByteArray(), "text/html; charset=utf-8")
+                    }
                 }
-                val type = if (path.endsWith(".svg")) "image/svg+xml" else "text/html; charset=utf-8"
                 socket.getOutputStream().apply {
                     write(("HTTP/1.1 200 OK\r\nContent-Type: $type\r\n" +
                         "Content-Length: ${body.size}\r\nCache-Control: no-store\r\n" +
                         "Connection: close\r\n\r\n").toByteArray())
-                    write(body)
+                    if (method != "HEAD") write(body)
                     flush()
                 }
             }
@@ -88,15 +97,41 @@ class DemoServer {
         const val PORT = 8767
 
         /** The phone's address on the room's Wi-Fi, so the television can be told where to look. */
-        fun phoneAddress(): String? {
-            return runCatching {
+        fun phoneAddress(): String? = addresses().firstOrNull()
+
+        /**
+         * Every address a television could reach, best first. A VPN on the phone also has an
+         * address, and it is the one the television can never reach - so Wi-Fi wins, and a
+         * tunnel is named what it is instead of being offered to the television.
+         */
+        fun addresses(): List<String> {
+            val found = mutableListOf<Pair<Int, String>>()
+            runCatching {
                 NetworkInterface.getNetworkInterfaces().asSequence()
                     .filter { it.isUp && !it.isLoopback }
-                    .flatMap { it.inetAddresses.asSequence() }
-                    .filterIsInstance<Inet4Address>()
-                    .firstOrNull { it.isSiteLocalAddress }
-                    ?.hostAddress
-            }.getOrNull()
+                    .forEach { network ->
+                        val name = network.name.lowercase()
+                        val rank = when {
+                            name.startsWith("wlan") -> 0
+                            name.startsWith("eth") -> 1
+                            name.startsWith("tun") || name.startsWith("ppp") -> 9
+                            else -> 5
+                        }
+                        network.inetAddresses.asSequence()
+                            .filterIsInstance<Inet4Address>()
+                            .filter { it.isSiteLocalAddress }
+                            .forEach { item ->
+                                val value = item.hostAddress ?: return@forEach
+                                val subnet = when {
+                                    value.startsWith("192.168.") -> 0
+                                    value.startsWith("10.") -> 1
+                                    else -> 2
+                                }
+                                found += (rank * 10 + subnet) to value
+                            }
+                    }
+            }
+            return found.sortedBy { it.first }.map { it.second }.distinct()
         }
 
         val PAGE = """<!doctype html>

@@ -480,9 +480,11 @@ PAGE = """<!doctype html>
     <div class="sub" id="testcardTime">—</div>
     <div class="url" id="testcardUrl">—</div>
     <div class="ask" id="testcardAsk">Откройте этот адрес в браузере телевизора —
-      сам телевизор ничего не включит.</div>
+      сам телевизор ничего не включит. Пишите целиком, вместе с <b>http://</b> и портом
+      <b>8767</b>: браузер телевизора иначе ищет имя в интернете.</div>
     <div class="ok hidden" id="testcardOk">Телевизор открыл страницу: карточка уже на его
       экране.</div>
+    <div class="sub hidden" id="testcardAlt"></div>
   </div>
 </section>
 
@@ -749,7 +751,20 @@ function showTestCard() {
   $("testcardOk").classList.add("hidden");
   $("testcardAsk").classList.remove("hidden");
   $("testcard").classList.remove("hidden");
+  $("testcardAlt").classList.add("hidden");
   watchTheTelevision();
+  // A phone may hold several addresses (Wi-Fi and a VPN); the television needs the Wi-Fi one.
+  if (window.NativeApp && window.NativeApp.demoTvStatus) {
+    try {
+      const status = JSON.parse(window.NativeApp.demoTvStatus() || "{}");
+      const others = (status.addresses || []).filter((item) => !demo.tvUrl.includes(item));
+      if (others.length) {
+        $("testcardAlt").textContent = "Если не откроется: " +
+          others.map((item) => "http://" + item + ":8767/tv").join("  ·  ");
+        $("testcardAlt").classList.remove("hidden");
+      }
+    } catch (error) { /* no answer: one address is enough */ }
+  }
 }
 
 /* The phone cannot switch the television on: it can only notice when the television
