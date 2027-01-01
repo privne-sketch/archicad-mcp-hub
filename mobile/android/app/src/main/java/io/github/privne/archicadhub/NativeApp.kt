@@ -72,6 +72,10 @@ class NativeApp(private val activity: Activity) {
         main.post { demo.stop() }
     }
 
+    /** Did the television ask for the card yet? The page shows the answer instead of silence. */
+    @JavascriptInterface
+    fun demoTvStatus(): String = demo.status()
+
     /** The television on this Wi-Fi, as SSDP saw it: an answer for the page's «Найти телевизор». */
     @JavascriptInterface
     fun findTv(): String {

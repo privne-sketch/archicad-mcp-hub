@@ -2232,7 +2232,7 @@ def archicad_tv_status(mac: str = "") -> dict:
         "bridge": {**bridge_status, "tvUrls": urls},
         "mobile": {
             "urls": mobile,
-            "app": "mobile/android (APK: release/archicad-hub-1.0.2-debug.apk)",
+            "app": "mobile/android (APK: release/archicad-hub-1.0.3-debug.apk)",
             "hint": ("Телефон в той же сети — это микрофон с экраном: приложение Android или "
                      "любой браузер открывает /mobile, слушает голос и показывает план. "
                      "Настройка — один раз, по IP компьютера."),

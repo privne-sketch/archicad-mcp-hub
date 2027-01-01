@@ -1,9 +1,11 @@
 package io.github.privne.archicadhub
 
+import org.json.JSONObject
 import java.net.Inet4Address
 import java.net.NetworkInterface
 import java.net.ServerSocket
 import java.net.Socket
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * The television's test card, served by the phone itself.
@@ -17,7 +19,17 @@ class DemoServer {
 
     private var server: ServerSocket? = null
 
+    /** How many times a browser asked for the card: the television saying «I am here». */
+    private val hits = AtomicInteger(0)
+
     val running: Boolean get() = server?.isClosed == false
+
+    /** The address to open on the television, and whether anything has opened it yet. */
+    fun status(): String = JSONObject()
+        .put("running", running)
+        .put("url", url() ?: JSONObject.NULL)
+        .put("hits", hits.get())
+        .toString()
 
     /** Start listening and return the address to open on the television. */
     fun start(): String? {
@@ -38,6 +50,7 @@ class DemoServer {
     fun stop() {
         runCatching { server?.close() }
         server = null
+        hits.set(0)
     }
 
     private fun url(): String? {
@@ -52,6 +65,7 @@ class DemoServer {
                 val reader = socket.getInputStream().bufferedReader()
                 val request = reader.readLine()?.split(" ") ?: return
                 val path = request.getOrNull(1)?.substringBefore('?') ?: "/"
+                if (path == "/tv") hits.incrementAndGet()
                 val body = when (path) {
                     "/tv" -> PAGE.toByteArray()
                     "/frame.svg" -> SVG.toByteArray()

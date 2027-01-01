@@ -444,6 +444,10 @@ PAGE = """<!doctype html>
   .testcard .label { margin: 14px 0 6px; color: var(--gold);
                      font: 700 15px/1 var(--mono); letter-spacing: .3em; text-transform: uppercase; }
   .testcard .sub { color: var(--muted); font: 13px/1.6 var(--mono); }
+  .testcard .url { color: var(--gold); font: 600 17px/1.5 var(--mono); word-break: break-all;
+                   margin: 10px 0 4px; }
+  .testcard .ask { color: #e9e6df; font-size: 14px; line-height: 1.6; margin-top: 6px; }
+  .testcard .ok { color: #7ee0a5; font-size: 14px; line-height: 1.6; margin-top: 8px; }
 </style>
 </head>
 <body>
@@ -474,7 +478,11 @@ PAGE = """<!doctype html>
     <div class="brand">Archicad <span class="thin">Hub</span></div>
     <div class="label">Тестовый сигнал</div>
     <div class="sub" id="testcardTime">—</div>
-    <div class="sub" id="testcardUrl">—</div>
+    <div class="url" id="testcardUrl">—</div>
+    <div class="ask" id="testcardAsk">Откройте этот адрес в браузере телевизора —
+      сам телевизор ничего не включит.</div>
+    <div class="ok hidden" id="testcardOk">Телевизор открыл страницу: карточка уже на его
+      экране.</div>
   </div>
 </section>
 
@@ -652,6 +660,7 @@ function addQuestion(message) {
 const demo = {
   /* `?demo=1` (a browser) and `NativeApp.isDemo()` (the application) open the page without a
      server at all; the switch itself is remembered on the phone. */
+  watch: null,
   on: localStorage.getItem("archicad.demo") === "1"
       || /[?&]demo=1(&|$)/.test(location.search)
       || !!(window.NativeApp && window.NativeApp.isDemo && window.NativeApp.isDemo()),
@@ -736,8 +745,34 @@ async function demoPost(url, body) {
 
 function showTestCard() {
   $("testcardTime").textContent = new Date().toLocaleString("ru-RU");
-  $("testcardUrl").textContent = "На телевизоре: " + (demo.tvUrl || location.origin + "/demo/tv");
+  $("testcardUrl").textContent = demo.tvUrl || (location.origin + "/demo/tv");
+  $("testcardOk").classList.add("hidden");
+  $("testcardAsk").classList.remove("hidden");
   $("testcard").classList.remove("hidden");
+  watchTheTelevision();
+}
+
+/* The phone cannot switch the television on: it can only notice when the television
+   asks for the test card, and say so out loud. */
+function watchTheTelevision() {
+  if (demo.watch) { clearInterval(demo.watch); demo.watch = null; }
+  if (!window.NativeApp || !window.NativeApp.demoTvStatus) return;
+  demo.watch = setInterval(() => {
+    if ($("testcard").classList.contains("hidden")) {
+      clearInterval(demo.watch);
+      demo.watch = null;
+      return;
+    }
+    let status = {};
+    try { status = JSON.parse(window.NativeApp.demoTvStatus() || "{}"); } catch (error) { /* none */ }
+    if (status.hits > 0) {
+      $("testcardAsk").classList.add("hidden");
+      $("testcardOk").classList.remove("hidden");
+      $("demoNote").textContent = "Телевизор видит телефон: тестовая карточка на его экране.";
+      clearInterval(demo.watch);
+      demo.watch = null;
+    }
+  }, 1500);
 }
 $("testcard").onclick = () => $("testcard").classList.add("hidden");
 
@@ -759,8 +794,11 @@ $("demoToggle").onclick = () => setDemo(!demo.on);
 $("demoTv").onclick = async () => {
   if (!demo.on) setDemo(true);
   await post("/mobile/tv", {action: "start"});
-  $("demoNote").textContent = "Тестовая таблица идёт: откройте на телевизоре " +
-    (demo.tvUrl || location.origin + "/demo/tv") + ".";
+  const address = demo.tvUrl || (location.origin + "/demo/tv");
+  $("demoNote").textContent = demo.tvUrl
+    ? "Телефон раздаёт тестовую карточку. На телевизоре откройте в браузере: " + address +
+      ". Сам телевизор ничего не включит."
+    : "Телефон не увидел локальный адрес Wi-Fi: подключитесь к домашней сети и нажмите снова.";
 };
 
 /* -------------------------------------------------------------------- http */
