@@ -448,11 +448,6 @@ PAGE = """<!doctype html>
                    margin: 10px 0 4px; }
   .testcard .ask { color: #e9e6df; font-size: 14px; line-height: 1.6; margin-top: 6px; }
   .testcard .ok { color: #7ee0a5; font-size: 14px; line-height: 1.6; margin-top: 8px; }
-  .voicegroup { margin-top: 12px; }
-  .voicegroup .grouptitle { font: 700 10px/1 var(--mono); letter-spacing: .18em;
-                            color: var(--muted); text-transform: uppercase; margin-bottom: 8px; }
-  .voicegroup .row { flex-wrap: wrap; gap: 8px; }
-  .btn.small { padding: 9px 12px; font-size: 12.5px; letter-spacing: .02em; }
 </style>
 </head>
 <body>
@@ -546,16 +541,9 @@ PAGE = """<!doctype html>
     </div>
     <div class="section">
       <h4>Голос ответов</h4>
-      <div class="voicegroup">
-        <div class="grouptitle">Женский голос</div>
-        <div class="row" id="femaleVoices"></div>
-      </div>
-      <div class="voicegroup">
-        <div class="grouptitle">Мужской голос</div>
-        <div class="row" id="maleVoices"></div>
-      </div>
+      <div class="row" id="voiceSlots"></div>
       <p class="hint" id="voiceSlotNote">—</p>
-      <div class="field">
+      <div class="field" id="browserVoices" hidden>
         <select id="voice"><option>загружаю…</option></select>
       </div>
       <div class="row">
@@ -890,11 +878,27 @@ async function refresh() {
 }
 
 /* ------------------------------------------------------------------- voice */
+/* Two voices answer: a woman's and a man's. In the application both come from a neural model
+   that lives in the phone and needs no network (SuperTonic 3); in a browser they are the
+   system's voices with the pitch and pace that tell one from the other. */
+const VOICES = {
+  female: {name: "Женский", pitch: 1.12, rate: 1.00},
+  male: {name: "Мужской", pitch: 0.80, rate: 0.95},
+};
+
+function voiceTuning() {
+  if (!window.NativeTts || !window.NativeTts.tuning) return null;
+  try { return JSON.parse(window.NativeTts.tuning() || "{}"); } catch (error) { return null; }
+}
+
+function chosenSlot() {
+  const tuning = voiceTuning();
+  if (tuning && tuning.slot) return tuning.slot === "male" ? "male" : "female";
+  return localStorage.getItem("archicad.slot") === "male" ? "male" : "female";
+}
+
 function loadVoices() {
-  if (window.NativeTts) {
-    const list = JSON.parse(window.NativeTts.voices() || "[]");
-    voices = list.map((item) => ({name: item.name, lang: item.locale || item.lang}));
-  } else if (window.speechSynthesis) {
+  if (!window.NativeTts && window.speechSynthesis) {
     voices = window.speechSynthesis.getVoices().map((item) => (
       {name: item.name, lang: item.lang, voice: item}));
   }
@@ -902,6 +906,23 @@ function loadVoices() {
 }
 
 function drawVoices() {
+  const slot = chosenSlot();
+  const tuning = voiceTuning();
+  const box = $("voiceSlots");
+  box.innerHTML = "";
+  ["female", "male"].forEach((group) => {
+    const node = document.createElement("button");
+    node.className = "btn" + (slot === group ? " gold" : "");
+    node.textContent = VOICES[group].name;
+    node.onclick = () => chooseVoice(group);
+    box.appendChild(node);
+  });
+  const model = tuning && tuning.engine === "supertonic" ? " · SuperTonic 3, без интернета" : "";
+  $("voiceSlotNote").textContent = (slot === "male" ? "Мужской" : "Женский") + " голос" + model +
+    ". Нажмите, чтобы послушать.";
+  /* The browser's own voices matter only in a browser; the application carries its own. */
+  $("browserVoices").hidden = !!window.NativeTts;
+  if (window.NativeTts) return;
   const select = $("voice");
   const ru = voices.filter((item) => /^ru/i.test(item.lang || ""));
   const list = (ru.length ? ru : voices).slice(0, 24);
@@ -913,62 +934,15 @@ function drawVoices() {
   select.onchange = () => {
     voiceName = select.value;
     localStorage.setItem("archicad.voice", voiceName);
-    if (window.NativeTts) window.NativeTts.setVoice(voiceName);
     speak("Это голос для ответов агента.");
   };
 }
 
-/* Three women's and three men's timbres. A phone often has a single Russian voice, so the
-   difference is made by pitch and pace - and every timbre can be heard before it is chosen. */
-const VOICES = {
-  female: [
-    {name: "Мягкий", pitch: 1.25, rate: 0.98},
-    {name: "Тёплый", pitch: 1.12, rate: 1.00},
-    {name: "Лёгкий", pitch: 1.34, rate: 1.06},
-  ],
-  male: [
-    {name: "Глубокий", pitch: 0.70, rate: 0.93},
-    {name: "Спокойный", pitch: 0.80, rate: 0.96},
-    {name: "Бархатный", pitch: 0.86, rate: 0.90},
-  ],
-};
-
-function voiceTuning() {
-  if (!window.NativeTts || !window.NativeTts.tuning) return null;
-  try { return JSON.parse(window.NativeTts.tuning() || "{}"); } catch (error) { return null; }
-}
-
-function drawVoices() {
-  const tuning = voiceTuning();
-  const slot = tuning ? tuning.slot : "female";
-  const pitch = tuning ? Number(tuning.pitch) : 1.12;
-  ["female", "male"].forEach((group) => {
-    const box = $(group + "Voices");
-    box.innerHTML = "";
-    VOICES[group].forEach((item, index) => {
-      const active = slot === group && Math.abs(item.pitch - pitch) < 0.03;
-      const node = document.createElement("button");
-      node.className = "btn small" + (active ? " gold" : "");
-      node.textContent = item.name;
-      node.onclick = () => chooseVoice(group, index);
-      box.appendChild(node);
-    });
-  });
-  const chosen = VOICES[slot].find((item) => Math.abs(item.pitch - pitch) < 0.03);
-  $("voiceSlotNote").textContent = (slot === "male" ? "Мужской" : "Женский") + " · " +
-    (chosen ? chosen.name : "свой тембр") + (tuning && tuning.voice ? " · " + tuning.voice : "") +
-    ". Нажмите на тембр, чтобы послушать.";
-}
-
-function chooseVoice(slot, index) {
-  const item = VOICES[slot][index];
-  if (window.NativeTts && window.NativeTts.setSlot) {
-    window.NativeTts.setSlot(slot);
-    window.NativeTts.setPitch(String(item.pitch));
-    window.NativeTts.setRate(String(item.rate));
-  }
+function chooseVoice(slot) {
+  if (window.NativeTts && window.NativeTts.setSlot) window.NativeTts.setSlot(slot);
+  else localStorage.setItem("archicad.slot", slot);
   drawVoices();
-  speak("Так звучат мои ответы — " + item.name.toLowerCase() + ".");
+  speak("Так звучат мои ответы — " + VOICES[slot].name.toLowerCase() + " голос.");
 }
 
 function speak(text) {
@@ -977,7 +951,8 @@ function speak(text) {
   if (!text || !window.speechSynthesis) return;
   const utterance = new SpeechSynthesisUtterance(text);
   utterance.lang = "ru-RU";
-  utterance.rate = 1.02;
+  utterance.pitch = VOICES[chosenSlot()].pitch;
+  utterance.rate = VOICES[chosenSlot()].rate;
   const chosen = voices.find((item) => item.name === voiceName);
   if (chosen && chosen.voice) utterance.voice = chosen.voice;
   window.speechSynthesis.cancel();

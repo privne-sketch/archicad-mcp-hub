@@ -525,7 +525,7 @@ archicad-mcp-hub/
 │   ├── OBJECTS.md       готовые модели в проект: проверка архива, .gsm, масштаб
 │   ├── ANDROID.md       телефон: приложение Android, страница /mobile, сборка и диагностика
 │   └── RESEARCH.md       разбор семи изученных репозиториев
-├── tests/                431 тестов с фейковым Archicad
+├── tests/                432 теста с фейковым Archicad
 ├── release/              собранный .mcpb для установки в один клик (APK не входит)
 ├── manifest.json         описание пакета .mcpb (65 инструментов)
 └── README.md
@@ -558,7 +558,7 @@ Archicad: четыре материала, композит из четырёх 
 
 ```bash
 pip install -e ".[dev,plan]"
-python -m pytest -q          # 431 тестов, Archicad и рабочий стол подменяются фейками
+python -m pytest -q          # 432 теста, Archicad и рабочий стол подменяются фейками
 python scripts/build_bundle.py   # release/archicad-hub-1.0.0.mcpb — установка в один клик
 ```
 

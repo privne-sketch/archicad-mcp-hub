@@ -13,3 +13,8 @@ research/
 # The Android app is built from mobile/ and installed by hand; the binary is not shipped.
 release/*.apk
 release/*.idsig
+
+# The answering voice: the sherpa-onnx runtime and the SuperTonic 3 model are fetched by
+# mobile/fetch-tts.sh (about 200 MB together) and never kept in the repository.
+mobile/android/libs/
+mobile/android/app/src/main/assets/tts/

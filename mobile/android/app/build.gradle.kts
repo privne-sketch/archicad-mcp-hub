@@ -10,8 +10,8 @@ android {
         applicationId = "io.github.privne.archicadhub"
         minSdk = 24
         targetSdk = 35
-        versionCode = 9
-        versionName = "1.0.8"
+        versionCode = 10
+        versionName = "1.0.9"
     }
 
     buildTypes {
@@ -25,10 +25,17 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+
+    // The native side of the answering voice, put next door by mobile/fetch-tts.sh.
+    sourceSets.getByName("main") {
+        jniLibs.srcDirs("../../libs/jni")
+    }
 }
 
-// No dependencies on purpose: a WebView, the platform speech recognizer and the platform
-// text-to-speech are enough for a microphone with a screen. That also keeps the build free of
-// AndroidX, so the project compiles with the SDK alone.
+// No AndroidX on purpose: a WebView, the platform speech recognizer and the SDK alone build
+// the microphone with a screen. The one dependency is the answering voice - sherpa-onnx, a
+// jar next door with its arm64 libraries, brought in by mobile/fetch-tts.sh - because the
+// phone's own text-to-speech does not sound like a person.
 dependencies {
+    implementation(files("../../libs/sherpa-onnx.jar"))
 }

@@ -2,116 +2,80 @@ package io.github.privne.archicadhub
 
 import android.content.Context
 import android.speech.tts.TextToSpeech
-import android.speech.tts.Voice as TtsVoice
 import java.util.Locale
 
 /**
  * The phone answers aloud: the agent's sentences are spoken, not only shown.
  *
- * The voice is chosen, not assumed: a phone carries a dozen voices, and the room should hear the
- * one the user likes. The choice is kept in the preferences and applied again on the next start.
+ * Two voices answer - a woman's and a man's - and the choice is remembered. Both come from a
+ * neural model that lives inside the application (see [NeuralTts]); the phone's own
+ * text-to-speech is only the fallback for a device where the model will not load.
  */
 class Tts(context: Context, onReady: (() -> Unit)? = null) {
-    private var engine: TextToSpeech? = null
-    private var ready = false
-    private val prefs = context.getSharedPreferences("archicad_hub", Context.MODE_PRIVATE)
+    private val app = context.applicationContext
+    private val prefs = app.getSharedPreferences("archicad_hub", Context.MODE_PRIVATE)
+    private var fallback: TextToSpeech? = null
+    private var fallbackReady = false
 
-    /** Which of the two voices is answering: «female» or «male». */
+    /** Which voice is answering: «female» or «male». */
     private var chosen = prefs.getString("voice_slot", "female") ?: "female"
-
-    private var voiceName: String
-    private var pitch: Float
-    private var rate: Float
+    private var rate = prefs.getFloat("rate_$chosen", 1.0f)
 
     init {
-        voiceName = prefs.getString("voice_$chosen", "") ?: ""
-        pitch = prefs.getFloat("pitch_$chosen", if (chosen == "male") 0.80f else 1.12f)
-        rate = prefs.getFloat("rate_$chosen", if (chosen == "male") 0.95f else 1.0f)
-        engine = TextToSpeech(context) { status ->
-            ready = status == TextToSpeech.SUCCESS
-            if (ready) {
-                engine?.language = Locale.forLanguageTag("ru-RU")
-                applyVoice()
-            }
-            onReady?.invoke()
+        NeuralTts.prepare(app)
+        if (!NeuralTts.available(app)) openFallback()
+        onReady?.invoke()
+    }
+
+    private fun openFallback() {
+        fallback = TextToSpeech(app) { status ->
+            fallbackReady = status == TextToSpeech.SUCCESS
+            fallback?.language = Locale.forLanguageTag("ru-RU")
         }
     }
 
-    /** Every voice the phone offers, best first: the page shows them in its settings. */
-    fun voices(): List<Map<String, String>> {
-        val current = engine ?: return emptyList()
-        return current.voices
-            .sortedWith(compareByDescending<TtsVoice> { it.quality }.thenBy { it.name })
-            .map { voice ->
-                mapOf(
-                    "name" to voice.name,
-                    "locale" to voice.locale?.toLanguageTag().orEmpty(),
-                    "quality" to voice.quality.toString(),
-                    "network" to voice.isNetworkConnectionRequired.toString(),
-                )
-            }
-    }
+    /** «supertonic» when the model answers, «system» when the phone's own voice has to. */
+    fun engine(): String =
+        if (NeuralTts.broken || !NeuralTts.available(app)) "system" else "supertonic"
 
-    fun currentVoice(): String = voiceName
-
-    fun setVoice(name: String) {
-        voiceName = name
-        prefs.edit().putString("voice_$chosen", name).apply()
-        applyVoice()
-    }
-
-    /** «female» or «male»: the same words in two different voices. */
     fun slot(): String = chosen
 
-    /** Switch the answering voice; the choice and its tuning are remembered per voice. */
+    /** The model's name for the answering voice: F5 for a woman, M5 for a man. */
+    fun voice(): String = if (chosen == "male") NeuralTts.MALE_NAME else NeuralTts.FEMALE_NAME
+
+    /** «female» or «male»: the same words in two different voices. */
     fun setSlot(slot: String) {
         chosen = if (slot.equals("male", ignoreCase = true)) "male" else "female"
         prefs.edit().putString("voice_slot", chosen).apply()
-        voiceName = prefs.getString("voice_$chosen", "") ?: ""
-        pitch = prefs.getFloat("pitch_$chosen", if (chosen == "male") 0.80f else 1.12f)
-        rate = prefs.getFloat("rate_$chosen", if (chosen == "male") 0.95f else 1.0f)
-        applyVoice()
+        rate = prefs.getFloat("rate_$chosen", 1.0f)
     }
 
-    /** Higher pitch sounds lighter, lower sounds heavier - it is what makes a voice masculine. */
-    fun setPitch(value: Float) {
-        pitch = value.coerceIn(0.5f, 2.0f)
-        prefs.edit().putFloat("pitch_$chosen", pitch).apply()
-        applyVoice()
-    }
-
+    /** The pace of speech, 0.5 … 1.6; the voices keep their own pitch. */
     fun setRate(value: Float) {
-        rate = value.coerceIn(0.5f, 2.0f)
+        rate = value.coerceIn(0.5f, 1.6f)
         prefs.edit().putFloat("rate_$chosen", rate).apply()
-        applyVoice()
     }
-
-    fun pitch(): Float = pitch
 
     fun rate(): Float = rate
 
-    private fun applyVoice() {
-        if (!ready) return
-        engine?.setPitch(pitch)
-        engine?.setSpeechRate(rate)
-        if (voiceName.isEmpty()) return
-        val voice = engine?.voices?.firstOrNull { it.name == voiceName } ?: return
-        engine?.voice = voice
-        engine?.language = voice.locale ?: Locale.forLanguageTag("ru-RU")
-    }
-
     fun speak(text: String) {
-        if (!ready) return
-        applyVoice()
-        engine?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "archicad-answer")
+        if (text.isBlank()) return
+        if (NeuralTts.speak(app, text, chosen, rate)) return
+        if (fallback == null) openFallback()
+        if (!fallbackReady) return
+        fallback?.setPitch(if (chosen == "male") 0.8f else 1.12f)
+        fallback?.setSpeechRate(rate)
+        fallback?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "archicad-answer")
     }
 
     fun stop() {
-        engine?.stop()
+        NeuralTts.stop()
+        fallback?.stop()
     }
 
     fun destroy() {
-        engine?.shutdown()
-        engine = null
+        stop()
+        fallback?.shutdown()
+        fallback = null
     }
 }

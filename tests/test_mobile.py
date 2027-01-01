@@ -383,7 +383,9 @@ def test_android_project_is_the_phone_client():
 
     gradle = (ANDROID / "app/build.gradle.kts").read_text(encoding="utf-8")
     assert "minSdk = 24" in gradle
-    assert not re.search(r'implementation\(', gradle)  # the platform is enough
+    # The platform is enough for everything but the voice: one local jar, no Maven coordinates.
+    assert gradle.count("implementation(") == 1 and "sherpa-onnx.jar" in gradle
+    assert not re.search(r'implementation\(\s*["\']', gradle)
 
 
 def test_server_address_accepts_a_static_ip_a_domain_and_https():
@@ -395,20 +397,19 @@ def test_server_address_accepts_a_static_ip_a_domain_and_https():
     assert "203.0.113.10" not in source  # no address is baked into the app
 
 
-def test_app_offers_the_phone_voices_and_remembers_the_choice():
+def test_the_app_keeps_the_chosen_answering_voice():
     tts = (ANDROID / "app/src/main/java/io/github/privne/archicadhub/Tts.kt").read_text(
         encoding="utf-8")
-    for needle in ("fun voices()", "fun setVoice(", "putString(\"voice_",
-                   "sortedWith(compareByDescending", "isNetworkConnectionRequired",
-                   "fun setSlot(", "fun setPitch(", "fun setRate("):
+    for needle in ('getString("voice_slot", "female")', 'putString("voice_slot"',
+                   "NeuralTts.speak(", "NeuralTts.prepare(", "fun setSlot(", "fun setRate(",
+                   "TextToSpeech(", "fun engine(): String"):
         assert needle in tts, needle
     bridge = (ANDROID / "app/src/main/java/io/github/privne/archicadhub/NativeBridge.kt"
               ).read_text(encoding="utf-8")
-    assert "fun voices(): String" in bridge and "JSONArray" in bridge
-    assert "fun setVoice(name: String)" in bridge
-    for needle in ("fun slot(): String", "fun setSlot(slot: String)", "fun setPitch(",
-                   "fun setRate(", "fun tuning(): String"):
+    for needle in ("fun slot(): String", "fun setSlot(slot: String)", "fun setRate(",
+                   "fun tuning(): String", 'put("engine"'):
         assert needle in bridge, needle
+    assert "fun voices()" not in bridge and "setPitch" not in bridge
 
 
 def test_the_app_binary_is_not_shipped():
@@ -719,12 +720,32 @@ def test_the_app_has_its_own_icon():
 
 
 def test_the_answers_can_be_a_womans_or_a_mans_voice():
-    """Three timbres each way: a phone often has one Russian voice, pitch makes it two."""
+    """Two voices answer: a woman's and a man's; a click on either plays a sample."""
     page = mobile.page()
-    for needle in ('id="femaleVoices"', 'id="maleVoices"', "Глубокий", "Бархатный",
-                   "Спокойный", "Мягкий", "Тёплый", "Лёгкий", "setPitch", "setRate"):
+    for needle in ('id="voiceSlots"', 'id="voiceSlotNote"', "Женский", "Мужской",
+                   "setSlot", "SuperTonic 3", 'id="browserVoices" hidden'):
         assert needle in page, needle
-    tts = (ANDROID / "app/src/main/java/io/github/privne/archicadhub/Tts.kt").read_text(
-        encoding="utf-8")
-    assert 'getString("voice_slot", "female")' in tts
-    assert "setPitch(pitch)" in tts and "setSpeechRate(rate)" in tts
+    assert 'id="femaleVoices"' not in page and "setPitch" not in page
+    neural = (ANDROID / "app/src/main/java/io/github/privne/archicadhub/NeuralTts.kt"
+              ).read_text(encoding="utf-8")
+    for needle in ('mapOf("female" to 4, "male" to 9)', "generateWithConfigAndCallback",
+                   'mapOf("lang" to "ru")', "AudioTrack.MODE_STREAM", "USAGE_ASSISTANT"):
+        assert needle in neural, needle
+
+
+def test_the_answering_voice_is_a_bundled_neural_model():
+    """The voice is a model fetched by a script with checked sums, never a file in the repo."""
+    root = Path(__file__).resolve().parents[1]
+    script = (root / "mobile/fetch-tts.sh").read_text(encoding="utf-8")
+    for needle in ('VERSION="2.0.4"', "releases/download/v$VERSION/sherpa-onnx-$VERSION.aar",
+                   'MODEL_NAME="sherpa-onnx-supertonic-3-tts-int8-2026-05-11"',
+                   "releases/download/tts-models/$MODEL_NAME.tar.bz2", "sha256sum -c",
+                   "jni/arm64-v8a", "voice.bin"):
+        assert needle in script, needle
+    ignore = (root / ".gitignore").read_text(encoding="utf-8")
+    assert "mobile/android/libs/" in ignore and "assets/tts/" in ignore
+    build = (root / "mobile/build.sh").read_text(encoding="utf-8")
+    for needle in ("sherpa-onnx.jar", "-0 onnx", "lib/{path.parent.name}/{path.name}"):
+        assert needle in build, needle
+    assert "implementation(files(\"../../libs/sherpa-onnx.jar\"))" in (
+        root / "mobile/android/app/build.gradle.kts").read_text(encoding="utf-8")

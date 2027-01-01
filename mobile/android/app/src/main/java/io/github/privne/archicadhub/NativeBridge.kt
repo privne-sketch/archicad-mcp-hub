@@ -3,7 +3,6 @@ package io.github.privne.archicadhub
 import android.os.Handler
 import android.os.Looper
 import android.webkit.JavascriptInterface
-import org.json.JSONArray
 import org.json.JSONObject
 
 /**
@@ -12,8 +11,8 @@ import org.json.JSONObject
  * The page (`/mobile`) is written for any browser and uses `webkitSpeechRecognition` and
  * `speechSynthesis` when the browser has them. Inside the app the objects below replace both:
  * `NativeSpeech.start()` begins a session and the recognized phrase comes back to
- * `window.onNativeSpeech(text)`; `NativeTts` speaks and, unlike a browser, lets the page choose
- * one of the phone's own voices.
+ * `window.onNativeSpeech(text)`; `NativeTts` speaks with the neural model bundled in the
+ * application and lets the page choose between a woman's and a man's voice.
  */
 class NativeSpeech(private val speech: Speech) {
     // The JavaScript bridge runs on its own thread; SpeechRecognizer wants the main one.
@@ -41,27 +40,7 @@ class NativeTts(private val tts: Tts) {
         tts.stop()
     }
 
-    /** The phone's voices as JSON, best first: the page builds its picker from this. */
-    @JavascriptInterface
-    fun voices(): String {
-        val list = JSONArray()
-        tts.voices().forEach { voice ->
-            val item = JSONObject()
-            voice.forEach { (key, value) -> item.put(key, value) }
-            list.put(item)
-        }
-        return list.toString()
-    }
-
-    @JavascriptInterface
-    fun setVoice(name: String) {
-        tts.setVoice(name)
-    }
-
-    @JavascriptInterface
-    fun currentVoice(): String = tts.currentVoice()
-
-    /** Which voice is answering, and how it is tuned: the page shows it as two choices. */
+    /** Which voice is answering: «female» or «male». */
     @JavascriptInterface
     fun slot(): String = tts.slot()
 
@@ -70,21 +49,18 @@ class NativeTts(private val tts: Tts) {
         tts.setSlot(slot)
     }
 
-    @JavascriptInterface
-    fun setPitch(value: String) {
-        tts.setPitch(value.toFloatOrNull() ?: 1f)
-    }
-
+    /** The pace of speech as text, 0.5 … 1.6. */
     @JavascriptInterface
     fun setRate(value: String) {
         tts.setRate(value.toFloatOrNull() ?: 1f)
     }
 
+    /** The answering voice and its tuning as JSON: the page shows it as two choices. */
     @JavascriptInterface
     fun tuning(): String = JSONObject()
         .put("slot", tts.slot())
-        .put("voice", tts.currentVoice())
-        .put("pitch", tts.pitch().toDouble())
+        .put("voice", tts.voice())
+        .put("engine", tts.engine())
         .put("rate", tts.rate().toDouble())
         .toString()
 }
