@@ -353,6 +353,7 @@ class Bridge:
         # The TV channel: a stream of the Archicad window and the remote's key presses.
         self._tv_lock = threading.Lock()
         self._tv_stream = None
+        self._tv_h264 = None
         self._tv_remote: queue.Queue = queue.Queue()
         # Microphones and hands-free mode: the page reports what it sees and hears.
         self._devices: dict[str, dict[str, Any]] = {}
@@ -601,6 +602,15 @@ class Bridge:
         with self._tv_lock:
             return self._tv_stream
 
+    def attach_h264(self, stream) -> None:
+        """Serve ``stream`` (an :class:`archicad_mcp_hub.tv.H264Stream`) at ``/stream.mp4``."""
+        with self._tv_lock:
+            self._tv_h264 = stream
+
+    def h264(self):
+        with self._tv_lock:
+            return self._tv_h264
+
     def remote_key(self, key: str) -> dict[str, Any]:
         """Remember a remote key press for the next ``/tv/key`` consumer."""
         entry = {"key": key, "at": time.time()}
@@ -615,8 +625,10 @@ class Bridge:
 
     def tv_state(self) -> dict[str, Any]:
         stream = self.stream()
+        video = self.h264()
         return {"stream": stream is not None,
                 "streamStatus": stream.status() if stream is not None else None,
+                "video": video.status() if video is not None else None,
                 "remoteKeys": len(self._tv_remote.queue),
                 "continuous": self._continuous, "deviceId": self._device_id or None,
                 "devices": self.devices()}
@@ -670,7 +682,9 @@ def _csp(nonce: str) -> str:
     """The page's contract with the browser: only its own code, only its own origin.
     A fresh nonce per response; the inline fallback keeps very old television browsers alive."""
     inline = f"'nonce-{nonce}' 'unsafe-inline'" if nonce else "'self' 'unsafe-inline'"
-    return ("default-src 'self'; img-src 'self' data:; media-src 'self'; "
+    # media-src admits blob: for one reason - the television page feeds the H.264 stream to a
+    # <video> through Media Source, and a MediaSource is addressed as a blob: of its own page.
+    return ("default-src 'self'; img-src 'self' data:; media-src 'self' blob:; "
             f"style-src {inline}; script-src {inline}; font-src 'self' data:; "
             "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; "
             "object-src 'none'")
@@ -789,6 +803,35 @@ class _Handler(BaseHTTPRequestHandler):
         finally:
             stream.clients = max(0, stream.clients - 1)
 
+    def _stream_mp4(self) -> None:
+        """H.264 of the Archicad window: ffmpeg's fragmented MP4, until the page disconnects."""
+        video = self.server.bridge.h264()  # type: ignore[attr-defined]
+        if video is None or not video.available:
+            self._json(409, {"ok": False, "error": "H.264 is not available on this computer",
+                             "hint": "install ffmpeg, or open /stream.mjpg"})
+            return
+        source = video.open()
+        if source is None:
+            self._json(503, {"ok": False, "error": video.last_error or "ffmpeg did not start",
+                             "hint": "open /stream.mjpg"})
+            return
+        try:
+            self.send_response(200)
+            self.send_header("Content-Type", "video/mp4")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Connection", "close")
+            self.end_headers()
+            while True:
+                chunk = source.read(16384)
+                if not chunk:
+                    break
+                self.wfile.write(chunk)
+                self.wfile.flush()
+        except (BrokenPipeError, ConnectionResetError, OSError):
+            pass
+        finally:
+            video.close()
+
     def _events(self) -> None:
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream; charset=utf-8")
@@ -821,7 +864,7 @@ class _Handler(BaseHTTPRequestHandler):
         path = parsed.path
         public = {"/", "/health", "/status", "/mobile", "/tv", "/demo/tv"}
         allowed = path in public or self._authorized()
-        if not allowed and path == "/stream.mjpg":
+        if not allowed and path in ("/stream.mjpg", "/stream.mp4"):
             # A television's player fetches the stream without cookies: it shows a pairing
             # token in the address instead, once.
             token = parse_qs(parsed.query).get("token", [""])[0]
@@ -845,6 +888,8 @@ class _Handler(BaseHTTPRequestHandler):
             self._page(tv_module.test_card().encode("utf-8"))
         elif path == "/stream.mjpg":
             self._stream()
+        elif path == "/stream.mp4":
+            self._stream_mp4()
         elif path == "/tv/state":
             self._json(200, self.server.bridge.tv_state())  # type: ignore[attr-defined]
         elif path == "/devices":

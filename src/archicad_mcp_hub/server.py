@@ -2193,6 +2193,10 @@ def _tv_stream() -> tv_module.TVStream:
     if stream is None:
         stream = tv_module.TVStream().start()
         bridge.attach_stream(stream)
+    if bridge.h264() is None:
+        # The moving picture next to the JPEG one: the same capture, H.264 when ffmpeg exists.
+        bridge.attach_h264(tv_module.H264Stream(capture=stream.capture,
+                                                 capture_image=tv_module.screen_image))
     return stream
 
 
@@ -2257,16 +2261,20 @@ def archicad_tv_status(mac: str = "") -> dict:
 @tool
 def archicad_tv_stream(action: str = "start", fps: float = 2.0, quality: int = 70,
                        port: int = 0) -> dict:
-    """Show the Archicad window on the TV through its browser (MJPEG stream).
+    """Show the Archicad window on the TV through its browser (H.264 when ffmpeg exists, MJPEG otherwise).
 
-    Starts or stops the stream the TV page shows at ``http://<computer-ip>:8766/tv``. The page
-    is written for a couch: large type, safe areas for TV overscan, remote-key navigation, and
-    voice through the browser's speech recognition or the computer's microphone. Needs the
-    desktop extra (Pillow) for the JPEG frames.
+    Starts or stops the stream the TV page shows at ``http://<computer-ip>:8766/tv``. With
+    ffmpeg on the computer the page shows H.264 at 25 frames a second (``/stream.mp4``), made by
+    the graphics card's encoder when there is one - NVENC, Quick Sync or AMF - and otherwise by
+    the processor; without ffmpeg it is the JPEG stream at ``fps`` frames a second. Either way
+    the page is written for a couch: large type, safe areas for TV overscan, remote-key
+    navigation, and voice through the browser's speech recognition or the computer's microphone.
+    Needs the desktop extra (Pillow) for the frames.
 
     Args:
         action: start or stop.
-        fps: Frames per second, 0.2 to 15 (default 2): enough to follow the drawing, light on Wi-Fi.
+        fps: Frames per second for the JPEG stream, 0.2 to 15 (default 2): enough to follow the
+            drawing, light on Wi-Fi.
         quality: JPEG quality 20 to 95 (default 70).
         port: Archicad instance, 0 for the one that is running (kept for symmetry; the stream
             goes to the voice bridge, not to Archicad).
@@ -2290,12 +2298,15 @@ def archicad_tv_stream(action: str = "start", fps: float = 2.0, quality: int = 7
     stream.quality = max(20, min(int(quality), 95))
     addresses = tv_module.lan_addresses()
     port_number = int(os.environ.get("ARCHICAD_MCP_VOICE_PORT", "8766"))
+    video = voice_module._bridge.h264() if voice_module._bridge else None
     return _shrink({
         "stream": "running",
         "urls": [tv_module.tv_url(address, port_number) for address in addresses],
         "settings": {"fps": stream.fps, "quality": stream.quality, "width": stream.width},
+        "video": video.status() if video is not None else None,
         "bridge": voice_module._bridge.status() if voice_module._bridge else None,
-        "note": "Откройте этот адрес в браузере телевизора. Для Miracast вместо потока вызовите "
+        "note": "Откройте этот адрес в браузере телевизора: страница покажет H.264 (video.encoder), "
+                "а без ffmpeg — поток JPEG. Для Miracast вместо потока вызовите "
                 "archicad_tv_project(mode='duplicate').",
     })
 

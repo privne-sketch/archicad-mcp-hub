@@ -34,8 +34,11 @@ project, stays with the agent: the transcript becomes a plan and the agent asks 
 
 from __future__ import annotations
 
+import io
 import os
 import queue
+import re
+import shutil
 import socket
 import subprocess
 import threading
@@ -47,6 +50,12 @@ TV_MAC_ENV = "ARCHICAD_MCP_TV_MAC"
 TV_STREAM_FPS = 2.0
 TV_STREAM_QUALITY = 70
 TV_STREAM_WIDTH = 1280
+# The moving picture: H.264 made by ffmpeg, the graphics card's encoder when there is one.
+TV_VIDEO_FPS = 25
+TV_VIDEO_WIDTH = 1920
+TV_VIDEO_BITRATE = "6M"
+FFMPEG_ENV = "ARCHICAD_MCP_FFMPEG"
+H264_ENCODERS = ("h264_nvenc", "h264_qsv", "h264_amf", "libx264")   # NVIDIA, Intel, AMD, processor
 
 # Windows' own display switcher: no protocol, no dependencies, present since Windows 7.
 DISPLAY_MODES = {
@@ -405,10 +414,12 @@ def tv_page(url: str = "") -> str:
   header { display: flex; justify-content: space-between; align-items: baseline; gap: 2vw; }
   h1 { font-size: 34px; font-weight: 600; margin: 0; }
   #state { font-size: 24px; color: #9fb3c8; text-align: right; }
+  #mic { font-size: 22px; color: #6f8296; text-align: right; }
   body.live #state { color: #6ee7a8; }
   #screen { width: 100%; background: #000; border-radius: 12px; min-height: 40vh;
             display: flex; align-items: center; justify-content: center; overflow: hidden; }
-  #screen img { width: 100%; height: auto; display: block; }
+  #screen img, #screen video { width: 100%; height: auto; display: block; }
+  #screen [hidden] { display: none; }   /* the picture not in use must not show its alt text */
   #screen .hint { color: #6f8296; font-size: 26px; padding: 4vh 4vw; text-align: center; }
   footer { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1.5vw; }
   .key { background: #141b23; border: 1px solid #263340; border-radius: 10px;
@@ -422,10 +433,10 @@ def tv_page(url: str = "") -> str:
 <main>
   <header>
     <h1>Archicad · рабочее место</h1>
-    <div><div id="state">подключение…</div><div id="mic" style="font-size:22px;color:#6f8296">
-      микрофон компьютера</div></div>
+    <div><div id="state">подключение…</div><div id="mic">микрофон компьютера</div></div>
   </header>
   <section id="screen">
+    <video id="video" autoplay muted playsinline hidden></video>
     <img id="stream" alt="Рабочее место Archicad" hidden>
     <div class="hint" id="hint">Поток остановлен. Попросите агента: «выведи Archicad на телевизор».</div>
   </section>
@@ -439,6 +450,7 @@ def tv_page(url: str = "") -> str:
 <script>
 const state = document.getElementById('state');
 const stream = document.getElementById('stream');
+const video = document.getElementById('video');
 const hint = document.getElementById('hint');
 let listening = false;
 
@@ -461,13 +473,82 @@ function setState(text, live) {
   document.body.classList.toggle('live', !!live);
 }
 
+/* The picture, two ways. H.264 (25 frames a second, compressed between frames by the
+   computer's video card) is shown through the browser's media source when the computer makes
+   it and the television can decode it; otherwise the page falls back to the JPEG stream. */
+const H264_TYPE = 'video/mp4; codecs="avc1.42E01E"';
+
 async function startStream() {
+  hint.hidden = true;
+  const info = await fetch('/tv/state').then((response) => response.json()).catch(() => null);
+  const video_info = info && info.video;
+  if (video_info && video_info.available && video_info.encoder && window.MediaSource &&
+      MediaSource.isTypeSupported(H264_TYPE)) {
+    if (await startVideo()) return;
+  }
+  startMjpeg();
+}
+
+function startMjpeg() {
+  video.hidden = true;
   stream.src = '/stream.mjpg?' + Date.now();
   stream.hidden = false;
-  hint.hidden = true;
-  setState('поток идёт', true);
+  setState('поток идёт (JPEG)', true);
   stream.onerror = () => { stream.hidden = true; hint.hidden = false;
                            setState('поток прерван — нужен код доступа', false); };
+}
+
+/* Pieces of a fragmented MP4 arrive as they are made; each is appended as soon as the
+   previous one is in, and the playback position is kept near the live edge. */
+async function startVideo() {
+  const media = new MediaSource();
+  let failure = false;
+  media.onsourceopen = async () => {
+    let buffer;
+    try { buffer = media.addSourceBuffer(H264_TYPE); }
+    catch (error) { failure = true; startMjpeg(); return; }
+    buffer.mode = 'segments';
+    const waiting = [];
+    let busy = false;
+    const chase = () => {
+      try {
+        const end = video.buffered.end(video.buffered.length - 1);
+        if (video.readyState >= 2 && end - video.currentTime > 0.8) video.currentTime = end - 0.3;
+      } catch (error) { /* nothing buffered yet */ }
+    };
+    const append = (chunk) => {
+      try { buffer.appendBuffer(chunk); }
+      catch (error) { busy = false; waiting.length = 0; }   // the television's memory is full
+    };
+    buffer.onupdateend = () => {
+      busy = false;
+      chase();
+      try {   // the past is not needed: keep a few seconds behind the live edge, no more
+        if (video.buffered.length && video.buffered.start(0) < video.currentTime - 4)
+          buffer.remove(video.buffered.start(0), video.currentTime - 2);
+      } catch (error) { /* nothing to remove yet */ }
+      if (waiting.length) { busy = true; append(waiting.shift()); }
+      else if (video.paused) video.play().catch(() => {});
+    };
+    try {
+      const response = await fetch('/stream.mp4');
+      if (!response.ok) throw new Error('stream ' + response.status);
+      const reader = response.body.getReader();
+      while (true) {
+        const {value, done} = await reader.read();
+        if (done) break;
+        if (busy) waiting.push(value);
+        else { busy = true; append(value); }
+      }
+    } catch (error) {
+      if (!failure) { failure = true; startMjpeg(); }
+    }
+  };
+  media.onsourceclose = media.onsourceerror = () => { if (!failure) { failure = true; startMjpeg(); } };
+  video.src = URL.createObjectURL(media);
+  video.hidden = false;
+  setState('поток идёт (H.264)', true);
+  return true;
 }
 
 async function press(key) {
@@ -561,6 +642,214 @@ fetch('/tv/state').then((r) => r.json()).then((data) => {
 """
 
 
+# The moving picture: H.264 through ffmpeg
+# --------------------------------------------------------------------------- #
+def find_ffmpeg() -> str | None:
+    """Where ffmpeg is, or None. Without it the television keeps the MJPEG picture."""
+    return os.environ.get(FFMPEG_ENV) or shutil.which("ffmpeg")
+
+
+_ENCODER_CACHE: dict[str, str | None] = {}
+
+
+def ffmpeg_encoder(ffmpeg: str | None) -> str | None:
+    """The quickest H.264 encoder that works on this computer: the graphics card's, else the processor's.
+
+    That is the division of labour RemoteFX, PCoIP and NICE DCV rely on: the picture is
+    compressed by the video card, and the television decompresses it with its own hardware.
+    A build of ffmpeg lists an encoder it cannot use (NVENC without an NVIDIA card), so each
+    candidate is tried on one black frame before it is chosen.
+    """
+    if not ffmpeg:
+        return None
+    if ffmpeg in _ENCODER_CACHE:
+        return _ENCODER_CACHE[ffmpeg]
+    try:
+        listing = subprocess.run(
+            [ffmpeg, "-hide_banner", "-encoders"], capture_output=True, text=True,
+            timeout=10, check=False,
+        ).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    chosen = None
+    for encoder in H264_ENCODERS:
+        if re.search(rf"\s{encoder}\s", listing) and _encoder_works(ffmpeg, encoder):
+            chosen = encoder
+            break
+    _ENCODER_CACHE[ffmpeg] = chosen
+    return chosen
+
+
+def _encoder_works(ffmpeg: str, encoder: str) -> bool:
+    """One black frame through the encoder: exit code 0 means the hardware (or the codec) is there."""
+    try:
+        probe = subprocess.run(
+            [ffmpeg, "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i",
+             "color=black:s=64x64:d=0.1:r=5", "-frames:v", "1", "-c:v", encoder,
+             "-f", "null", "-"],
+            capture_output=True, text=True, timeout=15, check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return probe.returncode == 0 and "not supported" not in probe.stderr.lower()
+
+
+def h264_command(ffmpeg: str, encoder: str, width: int, height: int,
+                 fps: int = TV_VIDEO_FPS) -> list[str]:
+    """ffmpeg's command line: raw RGB frames on stdin, a fragmented MP4 of H.264 on stdout.
+
+    Keyframes come every half second and start a fragment each, so the browser can begin
+    half a second after the first frame and stay close to the live edge. No B-frames: they
+    make the decoder wait for pictures that arrive later than the ones they precede.
+    """
+    tuning = {
+        "h264_nvenc": ["-preset", "p1", "-tune", "ll", "-delay", "0"],
+        "h264_qsv": ["-preset", "veryfast", "-look_ahead", "0"],
+        "h264_amf": ["-quality", "speed"],
+        "libx264": ["-preset", "ultrafast", "-tune", "zerolatency"],
+    }[encoder]
+    return [
+        ffmpeg, "-hide_banner", "-loglevel", "error",
+        "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{width}x{height}", "-r", str(fps),
+        "-i", "pipe:0",
+        "-an", "-c:v", encoder, *tuning, "-profile:v", "baseline", "-pix_fmt", "yuv420p",
+        "-b:v", TV_VIDEO_BITRATE, "-maxrate", TV_VIDEO_BITRATE, "-bufsize", "1M",
+        "-bf", "0", "-g", str(max(1, fps // 2)), "-keyint_min", str(max(1, fps // 2)),
+        "-f", "mp4", "-movflags", "frag_keyframe+empty_moov+default_base_moof", "pipe:1",
+    ]
+
+
+class H264Stream:
+    """The same picture as H.264: raw frames go into ffmpeg, a fragmented MP4 comes out.
+
+    ffmpeg is started by the first viewer and stopped when the last one leaves, because a
+    pipe nobody reads would hold the capture. ``capture`` is the MJPEG stream's own function
+    (PNG bytes, width, height). When there is no ffmpeg, ``encoder`` is None and the
+    television keeps the MJPEG picture.
+    """
+
+    def __init__(self, capture: Callable[[], tuple[bytes, int, int]], width: int = TV_VIDEO_WIDTH,
+                 fps: int = TV_VIDEO_FPS, ffmpeg: str | None = None,
+                 capture_image: Callable[[], Any] | None = None) -> None:
+        self.capture = capture
+        # A Pillow image straight from the screen when the desktop can give one: PNG would
+        # cost a tenth of a second per frame, a quarter of the budget at 25 frames a second.
+        self.capture_image = capture_image
+        self.width = max(64, int(width)) // 2 * 2
+        self.fps = max(1, min(int(fps), 60))
+        self.ffmpeg = ffmpeg or find_ffmpeg()
+        self.encoder = ffmpeg_encoder(self.ffmpeg)
+        self.height = 0
+        self.frames = 0
+        self.clients = 0
+        self.last_error: str | None = None
+        self._process: subprocess.Popen | None = None
+        self._lock = threading.Lock()
+
+    @property
+    def available(self) -> bool:
+        return self.encoder is not None
+
+    def status(self) -> dict[str, Any]:
+        return {"available": self.available, "encoder": self.encoder, "ffmpeg": self.ffmpeg,
+                "width": self.width, "height": self.height, "fps": self.fps,
+                "frames": self.frames, "clients": self.clients, "error": self.last_error}
+
+    def open(self):
+        """ffmpeg's output for one viewer, or None when H.264 cannot be made on this computer."""
+        with self._lock:
+            if self._process is None and not self._spawn():
+                return None
+            self.clients += 1
+            return self._process.stdout if self._process is not None else None
+
+    def close(self) -> None:
+        with self._lock:
+            self.clients = max(0, self.clients - 1)
+            if self.clients == 0:
+                self._stop()
+
+    def _frame(self):
+        """The screen as a Pillow image of the stream's size."""
+        from PIL import Image
+
+        if self.capture_image is not None:
+            image = self.capture_image()
+        else:
+            png, _, _ = self.capture()
+            image = Image.open(io.BytesIO(png))
+            image.load()
+        if self.height and image.size != (self.width, self.height):
+            image = image.resize((self.width, self.height))
+        return image.convert("RGB")
+
+    def _spawn(self) -> bool:
+        """Learn the picture's size from one frame, then start ffmpeg and the frame feeder."""
+        try:
+            image = self._frame()
+        except Exception as exc:  # the screen may be locked, Pillow may be missing
+            self.last_error = str(exc)
+            return False
+        width = min(self.width, image.width) // 2 * 2
+        height = max(2, round(image.height * width / image.width)) // 2 * 2
+        self.width, self.height = width, height
+        try:
+            self._process = subprocess.Popen(
+                h264_command(self.ffmpeg, self.encoder or "libx264", width, height, self.fps),
+                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        except OSError as exc:
+            self.last_error = str(exc)
+            return False
+        threading.Thread(target=self._listen, args=(self._process,), daemon=True).start()
+        threading.Thread(target=self._loop, args=(self._process,), name="archicad-tv-h264",
+                         daemon=True).start()
+        return True
+
+    def _listen(self, process: subprocess.Popen) -> None:
+        """Keep ffmpeg's complaints from filling the pipe; remember the last one."""
+        try:
+            for line in process.stderr:
+                text = line.decode("utf-8", "replace").strip()
+                if text:
+                    self.last_error = text
+        except (OSError, ValueError):
+            pass
+
+    def _loop(self, process: subprocess.Popen) -> None:
+        while process.poll() is None:
+            started = time.time()
+            try:
+                process.stdin.write(self._frame().tobytes())
+                process.stdin.flush()
+                self.frames += 1
+            except (BrokenPipeError, ValueError, OSError):
+                break                       # ffmpeg is gone: the viewer left, or it failed
+            except Exception as exc:  # the screen may be locked; the next frame may work
+                self.last_error = str(exc)
+            time.sleep(max(0.0, 1.0 / self.fps - (time.time() - started)))
+
+    def _stop(self) -> None:
+        process, self._process = self._process, None
+        if process is None:
+            return
+        try:
+            process.stdin.close()
+        except OSError:
+            pass
+        process.terminate()
+        try:
+            process.wait(timeout=3)
+        except subprocess.TimeoutExpired:
+            process.kill()
+
+
+def screen_image():
+    """The screen as a Pillow image for the H.264 stream, through the desktop backend."""
+    from . import desktop as desktop_module
+
+    return desktop_module.screenshot_image(max_edge=TV_VIDEO_WIDTH)
+
+
 def mjpeg_headers(boundary: str = "archicadframe") -> tuple[bytes, bytes]:
     """Headers of an MJPEG response and the per-frame part that precedes every JPEG."""
     head = (f"HTTP/1.1 200 OK\r\nContent-Type: multipart/x-mixed-replace; boundary={boundary}\r\n"
@@ -574,17 +863,27 @@ __all__ = [
     "DISPLAY_MODES",
     "KEY_ACTIONS",
     "MENU_ACTIONS",
+    "FFMPEG_ENV",
+    "H264_ENCODERS",
+    "H264Stream",
     "TVError",
     "TVStream",
+    "TV_VIDEO_BITRATE",
+    "TV_VIDEO_FPS",
+    "TV_VIDEO_WIDTH",
     "TV_MAC_ENV",
     "arp_entries",
     "display_switch",
+    "ffmpeg_encoder",
+    "find_ffmpeg",
     "find_tv",
+    "h264_command",
     "lan_addresses",
     "mjpeg_headers",
     "open_connect_panel",
     "remote_action",
     "remote_keys",
+    "screen_image",
     "tv_page",
     "tv_url",
 ]

@@ -82,6 +82,8 @@ class DesktopBackend(Protocol):
     def cursor_position(self) -> tuple[int, int]: ...
     def screenshot(self, region: tuple[int, int, int, int] | None = None,
                    max_edge: int | None = None) -> tuple[bytes, int, int]: ...
+    def screenshot_image(self, region: tuple[int, int, int, int] | None = None,
+                         max_edge: int | None = None) -> Any: ...
     def move(self, x: int, y: int) -> None: ...
     def click(self, x: int, y: int, button: str = "left", clicks: int = 1) -> None: ...
     def drag(self, x1: int, y1: int, x2: int, y2: int, button: str = "left") -> None: ...
@@ -160,6 +162,13 @@ class PyAutoGUIDesktop:
 
     # -- capture --------------------------------------------------------
     def screenshot(self, region=None, max_edge=None) -> tuple[bytes, int, int]:
+        image = self.screenshot_image(region, max_edge)
+        buffer = io.BytesIO()
+        image.save(buffer, format="PNG", optimize=True)
+        return buffer.getvalue(), image.width, image.height
+
+    def screenshot_image(self, region=None, max_edge=None):
+        """The screen as a Pillow image - no PNG in between, for the stream that needs many frames."""
         from PIL import Image
 
         try:
@@ -184,12 +193,8 @@ class PyAutoGUIDesktop:
             image = image.convert("RGB")
 
         logical_width, logical_height = self.screen_size()
-        image = fit_capture(image, logical_width, logical_height, max_edge=max_edge,
-                            align_to_screen=not region)
-
-        buffer = io.BytesIO()
-        image.save(buffer, format="PNG", optimize=True)
-        return buffer.getvalue(), image.width, image.height
+        return fit_capture(image, logical_width, logical_height, max_edge=max_edge,
+                           align_to_screen=not region)
 
     # -- input ----------------------------------------------------------
     def move(self, x: int, y: int) -> None:
@@ -427,10 +432,22 @@ def screenshot_payload(max_edge: int = 1600, region: list[int] | None = None) ->
     return png, json.dumps(description, ensure_ascii=False)
 
 
+def screenshot_image(max_edge: int = 1920):
+    """The whole screen as a Pillow image, scaled to ``max_edge`` - the television's frames.
+
+    PNG costs a tenth of a second per frame; a stream that wants twenty-five of them a second
+    reads the picture directly instead.
+    """
+    backend = get_backend()
+    check_failsafe(backend)
+    return backend.screenshot_image(None, max_edge)
+
+
 # Re-exported for tools that need the raw mapping without a new capture.
 __all__ = [
     "DesktopError", "Geometry", "PyAutoGUIDesktop", "DesktopBackend",
     "check_failsafe", "desktop_enabled", "get_backend", "last_shot",
-    "remember_shot", "reset_backend", "reset_last_shot", "resolve_coordinates", "screenshot_payload",
+    "remember_shot", "reset_backend", "reset_last_shot", "resolve_coordinates", "screenshot_image",
+    "screenshot_payload",
     "set_backend", "status",
 ]

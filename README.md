@@ -358,7 +358,7 @@ archicad-hub voice ask "Какой этаж?"  # спросить голосом
 | Инструмент | Что делает |
 |---|---|
 | `archicad_tv_project(mode, open_panel)` | Miracast: открывает панель беспроводного дисплея и переключает режим штатным `DisplaySwitch.exe` (`duplicate`, `extend`, `internal`) |
-| `archicad_tv_stream(action, fps, quality)` | Поток MJPEG рабочего стола в браузер телевизора: `http://<ip-компьютера>:8766/tv` — работает там, где Miracast заблокирован сетью |
+| `archicad_tv_stream(action, fps, quality)` | Рабочий стол на телевизор через его браузер: `http://<ip-компьютера>:8766/tv` — H.264 (25 к/с, кодирует видеокарта через `ffmpeg`), без ffmpeg — MJPEG; работает там, где Miracast заблокирован сетью |
 | `archicad_tv_status()` | Где телевизор: адреса компьютера, устройство из ARP-таблицы (MAC с шильдика или префикс производителя), состояние моста и микрофонов |
 | `archicad_voice_microphone(device, open_settings)` | Внешний микрофон на компьютере: устройства записи ОС, выбор по имени, уровень сигнала со страницы |
 | `archicad_voice_handsfree(action, device)` | «Без рук»: страница слушает непрерывно, и каждая фраза уходит агенту как задача |
@@ -525,7 +525,7 @@ archicad-mcp-hub/
 │   ├── OBJECTS.md       готовые модели в проект: проверка архива, .gsm, масштаб
 │   ├── ANDROID.md       телефон: приложение Android, страница /mobile, сборка и диагностика
 │   └── RESEARCH.md       разбор семи изученных репозиториев
-├── tests/                433 теста с фейковым Archicad
+├── tests/                439 тестов с фейковым Archicad
 ├── release/              собранный .mcpb для установки в один клик (APK не входит)
 ├── manifest.json         описание пакета .mcpb (65 инструментов)
 └── README.md
@@ -558,7 +558,7 @@ Archicad: четыре материала, композит из четырёх 
 
 ```bash
 pip install -e ".[dev,plan]"
-python -m pytest -q          # 433 теста, Archicad и рабочий стол подменяются фейками
+python -m pytest -q          # 439 тестов, Archicad и рабочий стол подменяются фейками
 python scripts/build_bundle.py   # release/archicad-hub-1.0.0.mcpb — установка в один клик
 ```
 

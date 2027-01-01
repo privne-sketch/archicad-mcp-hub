@@ -5,6 +5,8 @@ from __future__ import annotations
 import asyncio
 import io
 import json
+import subprocess
+import time
 import urllib.error
 import urllib.request
 
@@ -95,6 +97,10 @@ def test_every_executable_remote_action_is_a_view_command():
 def test_remote_page_has_the_keys_voice_and_the_stream():
     page = tv.tv_page()
     assert "/stream.mjpg" in page and "/tv/key" in page and "/tv/listen" in page
+    # The moving picture: H.264 through the browser's media source, JPEG as the fallback.
+    for needle in ('id="video"', "MediaSource", "/stream.mp4", "startMjpeg", "avc1.42E01E",
+                   "#screen [hidden]"):
+        assert needle in page, needle
     assert "SpeechRecognition" in page  # the browser's recognition when the TV browser has it
     assert "overscan" in page  # written for a TV panel, not for a desktop browser
     assert "MediaPlayPause" in page and "Enter" in page
@@ -173,6 +179,62 @@ def test_mjpeg_headers_describe_the_stream():
     assert part.endswith(b"Content-Length: ")
 
 
+def test_h264_command_cuts_fragments_for_a_low_latency_playback():
+    """Keyframes every half second start fragments; no B-frames; raw frames in, MP4 out."""
+    command = tv.h264_command("ffmpeg", "libx264", 1280, 720, fps=25)
+    assert command[:2] == ["ffmpeg", "-hide_banner"] and command[-1] == "pipe:1"
+    assert command[command.index("-s") + 1] == "1280x720" and "-r" in command
+    assert command[command.index("-bf") + 1] == "0"
+    assert command[command.index("-g") + 1] == "12"        # 25 frames a second, a fragment every 12
+    assert "frag_keyframe+empty_moov+default_base_moof" in command
+    assert "zerolatency" in command and "-crf" not in command
+    nvidia = tv.h264_command("ffmpeg", "h264_nvenc", 1920, 1080)
+    assert "h264_nvenc" in nvidia and "ll" in nvidia       # the card's encoder, tuned for low latency
+    assert nvidia[nvidia.index("-b:v") + 1] == tv.TV_VIDEO_BITRATE
+
+
+def test_encoder_is_tried_before_it_is_chosen(monkeypatch):
+    """ffmpeg lists NVENC without a card behind it: one black frame tells the truth."""
+    listing = " V....D libx264     libx264 H.264 / AVC\n V....D h264_nvenc  NVIDIA NVENC H.264\n"
+    runs: list[list[str]] = []
+
+    def fake_run(command, **kwargs):
+        runs.append(command)
+        if "-encoders" in command:
+            return subprocess.CompletedProcess(command, 0, stdout=listing, stderr="")
+        failed = 1 if "h264_nvenc" in command else 0
+        return subprocess.CompletedProcess(command, failed, stdout="", stderr="")
+
+    monkeypatch.setattr(tv.subprocess, "run", fake_run)
+    tv._ENCODER_CACHE.clear()
+    assert tv.ffmpeg_encoder("/usr/bin/ffmpeg") == "libx264"
+    assert any("h264_nvenc" in run for run in runs)         # the card was tried first
+    assert any("color=black" in arg for run in runs for arg in run)   # with a frame, not by name
+    assert tv.ffmpeg_encoder(None) is None
+
+
+def test_h264_stream_makes_a_fragmented_mp4():
+    ffmpeg = tv.find_ffmpeg()
+    if not ffmpeg or not tv.ffmpeg_encoder(ffmpeg):
+        pytest.skip("ffmpeg is not installed")
+    stream = tv.H264Stream(capture=lambda: (_png(), 64, 32), width=1280, fps=10, ffmpeg=ffmpeg)
+    assert stream.available and stream.encoder
+    source = stream.open()
+    try:
+        data = b""
+        deadline = time.monotonic() + 10
+        while len(data) < 4096 and time.monotonic() < deadline:
+            chunk = source.read(4096)
+            if not chunk:
+                break
+            data += chunk
+    finally:
+        stream.close()
+    assert data[4:8] == b"ftyp" and b"moof" in data and b"mdat" in data
+    assert stream.frames >= 1 and stream.status()["height"] == 32
+    assert stream._process is None and stream.clients == 0   # nobody watches: ffmpeg is gone
+
+
 # --------------------------------------------------------------------------- #
 # The bridge: page, stream, keys, voice
 # --------------------------------------------------------------------------- #
@@ -186,6 +248,11 @@ def bridge():
 def _get(url, timeout=10, limit=None):
     with urllib.request.urlopen(url, timeout=timeout) as response:
         return response.status, response.read(limit) if limit else response.read()
+
+
+def _raw_headers(url, timeout=10):
+    with urllib.request.urlopen(url, timeout=timeout) as response:
+        return response.status, response.read(200), dict(response.headers)
 
 
 def test_bridge_serves_the_tv_page_and_state(bridge):
@@ -212,6 +279,40 @@ def test_bridge_refuses_the_stream_when_it_is_not_running(bridge):
     with pytest.raises(urllib.error.HTTPError) as caught:
         _get(f"{bridge.url}/stream.mjpg")
     assert caught.value.code == 409
+
+
+def test_bridge_streams_h264_when_ffmpeg_is_there(bridge):
+    ffmpeg = tv.find_ffmpeg()
+    if not ffmpeg or not tv.ffmpeg_encoder(ffmpeg):
+        pytest.skip("ffmpeg is not installed")
+    video = tv.H264Stream(capture=lambda: (_png(), 64, 32), width=1280, ffmpeg=ffmpeg)
+    bridge.attach_h264(video)
+    try:
+        status, body = _get(f"{bridge.url}/stream.mp4", timeout=30, limit=1024)   # never ends
+        state = json.loads(_get(f"{bridge.url}/tv/state")[1])
+    finally:
+        bridge.attach_h264(None)
+    assert status == 200 and body[4:8] == b"ftyp"
+    assert state["video"]["encoder"] == video.encoder and state["stream"] is False
+
+
+def test_bridge_says_plainly_that_there_is_no_h264(bridge, monkeypatch):
+    monkeypatch.setenv(tv.FFMPEG_ENV, "/nonexistent/ffmpeg")
+    video = tv.H264Stream(capture=lambda: (_png(), 64, 32))
+    assert video.available is False and video.status()["encoder"] is None
+    bridge.attach_h264(video)
+    try:
+        with pytest.raises(urllib.error.HTTPError) as caught:
+            _get(f"{bridge.url}/stream.mp4")
+    finally:
+        bridge.attach_h264(None)
+    assert caught.value.code == 409
+    assert b"H.264 is not available" in caught.value.read()
+
+
+def test_the_tv_page_may_feed_its_video_from_a_media_source(bridge):
+    _, _, headers = _raw_headers(f"{bridge.url}/tv")
+    assert "media-src 'self' blob:" in headers["Content-Security-Policy"]
 
 
 def test_bridge_takes_remote_keys_and_voice(bridge):

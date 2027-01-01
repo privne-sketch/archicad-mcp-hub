@@ -262,6 +262,9 @@ def main(argv: list[str] | None = None) -> int:
             voice_module.ensure_bridge()
             stream = tv_module.TVStream(fps=args.fps, quality=args.quality).start()
             voice_module._bridge.attach_stream(stream)
+            # The moving picture next to the JPEG one: H.264 when ffmpeg exists on this computer.
+            video = tv_module.H264Stream(capture=stream.capture, capture_image=tv_module.screen_image)
+            voice_module._bridge.attach_h264(video)
         print(f"TV: {found['tv']['ip'] if found['tv'] else 'не найден в arp-таблице'}")
         for url in urls:
             print(f"Откройте на телевизоре: {url}")
@@ -270,7 +273,8 @@ def main(argv: list[str] | None = None) -> int:
         if found["note"]:
             print(found["note"])
         if not args.no_stream:
-            print("Поток идёт: Ctrl+C — остановить.")
+            kind = video.encoder if video.encoder else f"JPEG, {stream.fps:g} кадра/с (нет ffmpeg)"
+            print(f"Поток идёт ({kind}): Ctrl+C — остановить.")
             try:
                 while True:
                     time.sleep(1)
